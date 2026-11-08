@@ -2,6 +2,20 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## v1.4.3 — 2026-11-08
+
+### Fixed
+
+- On phones whose browser forces its own font (seen on a Samsung phone with
+  a custom font style), icons showed as their names ("warning",
+  "keyboard_double_arrow_right") spilled over the text beside them. The
+  dashboard now notices and shows a plain symbol, or nothing for decorative
+  icons.
+- Games the Store no longer sells, for which Steam has no review summary,
+  were asked daily and each time left a warning on the run (and on the
+  Overview page). They are now asked once a month, and an empty answer for
+  them is logged instead of being a warning.
+
 ## v1.4.2 — 2026-10-26
 
 ### Fixed

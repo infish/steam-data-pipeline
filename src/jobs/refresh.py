@@ -42,6 +42,10 @@ from jobs.reviews import load_review_observations
 
 
 RUNS_PER_DAY = 24
+# A game the Store no longer sells and Steam has no recent review summary
+# for (removed games answer with nothing) is asked once in this many days,
+# in case it comes back, instead of daily.
+UNSOLD_REVIEWS_RETRY_DAYS = 30
 
 
 def per_run(catalog_size, refresh_days):
@@ -92,6 +96,12 @@ def select_review_rotation(cursor, exclude, limit, now=None,
     last active_days without a summary stored since (an error, or an empty
     answer such as Steam gives some removed games) waits for its next turn
     instead of heading the list, with a warning, every hour.
+
+    A game the Store no longer sells and without a recent summary is due
+    only on its own day of every UNSOLD_REVIEWS_RETRY_DAYS (spread by app
+    ID): Steam answers nothing for most of them, so asking daily only
+    produced a warning a day. One that still has summaries keeps the
+    normal schedule.
     """
     if limit == 0:
         return []
@@ -164,16 +174,39 @@ def select_review_rotation(cursor, exclude, limit, now=None,
         FROM games
         LEFT JOIN state ON state.appid = games.appid
         LEFT JOIN failed ON failed.appid = games.appid
+        LEFT JOIN game_details AS details ON details.appid = games.appid
         WHERE games.appid NOT IN ({", ".join(["%s"] * len(excluded))})
           AND (state.due_at IS NULL OR %s IS NULL OR state.due_at <= %s)
           AND failed.appid IS NULL
+          AND NOT (
+              details.store_available IS FALSE
+              AND state.appid IS NULL
+              AND %s IS NOT NULL
+              AND MOD(games.appid + TO_DAYS(%s), %s) <> 0
+          )
         ORDER BY state.due_at IS NOT NULL, state.due_at, games.appid
         LIMIT %s
         """,
         (since, quiet_minutes, active_minutes, attempted_since, *excluded,
-         due_by, due_by, limit)
+         due_by, due_by, now, now, UNSOLD_REVIEWS_RETRY_DAYS, limit)
     )
     return [row[0] for row in cursor.fetchall()]
+
+
+def unsold_games(cursor, appids):
+    """The games among `appids` the Store no longer sells."""
+    if not appids:
+        return frozenset()
+
+    cursor.execute(
+        f"""
+        SELECT appid FROM game_details
+        WHERE store_available = FALSE
+          AND appid IN ({", ".join(["%s"] * len(appids))})
+        """,
+        tuple(appids)
+    )
+    return frozenset(row[0] for row in cursor.fetchall())
 
 
 def rotation_in_run(cursor, run_id, exclude):
@@ -206,7 +239,7 @@ class ReviewsStopped(Exception):
     request instead of finishing the slice."""
 
 
-def fetch_summaries_on_worker(ctx, rotation, stop):
+def fetch_summaries_on_worker(ctx, rotation, stop, unsold=frozenset()):
     """Fetch review summaries on a worker thread; return them with timing.
 
     The worker shares nothing that is not thread-safe with the main thread:
@@ -238,7 +271,7 @@ def fetch_summaries_on_worker(ctx, rotation, stop):
         store = RawStore(connection, ctx.run_id, ctx.now_fn)
         summaries, warnings = get_review_summaries(
             session, rotation, store, pace=pace,
-            keep_going=lambda: not ctx.out_of_time()
+            keep_going=lambda: not ctx.out_of_time(), unsold=unsold
         )
     finally:
         for closeable in (session, connection):
@@ -285,6 +318,8 @@ def run_refresh(ctx):
             get_quiet_reviews_refresh_days(),
         )
 
+    unsold = unsold_games(ctx.cursor, rotation)
+
     # Reprocessing replays stored answers on one connection: one thread.
     parallel = ctx.session_factory is not None and not ctx.replay and rotation
     stop = threading.Event()
@@ -293,7 +328,9 @@ def run_refresh(ctx):
         executor = ThreadPoolExecutor(
             max_workers=1, thread_name_prefix="review-summaries"
         )
-        worker = executor.submit(fetch_summaries_on_worker, ctx, rotation, stop)
+        worker = executor.submit(
+            fetch_summaries_on_worker, ctx, rotation, stop, unsold
+        )
         executor.shutdown(wait=False)
 
     try:
@@ -321,7 +358,8 @@ def run_refresh(ctx):
                 rotation,
                 ctx.store,
                 pace=lambda: ctx.pace("reviews"),
-                keep_going=lambda: not ctx.out_of_time()
+                keep_going=lambda: not ctx.out_of_time(),
+                unsold=unsold
             )
 
     ctx.warn(*warnings)

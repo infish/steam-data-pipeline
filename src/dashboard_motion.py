@@ -205,6 +205,15 @@ MOTION_CSS = """
 .m-gauges .m-name { font-size: 13px; color: #ededed; }
 .m-gauges .m-age { font-size: 12px; color: #8c867e; }
 
+/* Icons without their font (see iconFallback in the script): the icon's
+   name is hidden and a plain symbol, or nothing, takes its place. */
+html.m-no-icons [data-m-icon] {
+  font-size: 0 !important; overflow: hidden; justify-content: center;
+}
+html.m-no-icons [data-m-icon]::after {
+  content: attr(data-m-icon); font: 600 15px/1 system-ui, sans-serif;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .m-wave, .m-wave2, .m-live,
   #m-bubbles .m-bub, #m-bubbles .m-bub.m-out, #m-bubbles .m-ripple,
@@ -784,10 +793,59 @@ function createMotion() {
     });
   }
 
+  // Streamlit draws each icon as a word in its icon font ("warning" in that
+  // font is a warning sign). A browser that forces its own font on pages
+  // (seen on a Samsung phone with a custom font style) shows the words
+  // instead, spilled over the labels beside them. Then each icon shows a
+  // plain symbol where one carries meaning, and nothing where it is
+  // decoration.
+  const ICON_SYMBOLS = {
+    keyboard_double_arrow_right: "»", keyboard_double_arrow_left: "«",
+    keyboard_arrow_right: "›", keyboard_arrow_left: "‹",
+    keyboard_arrow_down: "⌄", keyboard_arrow_up: "⌃",
+    expand_more: "⌄", expand_less: "⌃", chevron_right: "›", close: "×",
+    warning: "⚠", error: "!", info: "i", check_circle: "✓", check: "✓",
+    play_arrow: "▶", play_circle: "▶", pause_circle: "‖",
+  };
+  // Material icons, and the alert and toast icons that may be one.
+  const ICONS = '[data-testid="stIconMaterial"], [data-testid$="DynamicIcon"]';
+  let iconsMissing = false;
+  function iconFontApplies() {
+    // An icon is one em wide in its font; its name in any other font is
+    // many times wider.
+    const probe = document.createElement("span");
+    probe.textContent = "keyboard_double_arrow_right";
+    probe.style.cssText = 'position:absolute;visibility:hidden;' +
+      'white-space:nowrap;font:20px "Material Symbols Rounded"';
+    document.body.appendChild(probe);
+    const width = probe.getBoundingClientRect().width;
+    probe.remove();
+    return width < 40;
+  }
+  function iconFallback() {
+    if (!iconsMissing) return;
+    document.querySelectorAll(ICONS).forEach(icon => {
+      const name = icon.textContent.trim();
+      if (!/^[a-z_]+$/.test(name)) return;   // an emoji icon needs no font
+      const symbol = ICON_SYMBOLS[name] || "";
+      if (icon.getAttribute("data-m-icon") !== symbol) icon.setAttribute("data-m-icon", symbol);
+    });
+  }
+  // Measure only once the font has loaded (or failed to): until then every
+  // browser shows the name in a stand-in font.
+  document.fonts.load('20px "Material Symbols Rounded"', "home")
+    .catch(() => null)
+    .then(() => {
+      iconsMissing = !iconFontApplies();
+      document.documentElement.classList.toggle("m-no-icons", iconsMissing);
+      iconFallback();
+    });
+
   const scan = () => {
     document.querySelectorAll('[data-testid="stMetricValue"]')
       .forEach(animateNumber);
     animateCharts();
+    iconFallback();
   };
   new MutationObserver(scan).observe(document.body,
     { childList: true, subtree: true, characterData: true });

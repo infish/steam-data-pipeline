@@ -161,6 +161,36 @@ class QuietReviewsIntegrationTests(IntegrationTestCase):
         self.assertEqual(self.summary_requests(next_day), 1)
 
     @patch.dict(os.environ, SETTINGS)
+    def test_a_game_the_store_no_longer_sells_is_asked_monthly(self):
+        # 12180 got an empty answer and a warning every day (2026-10-27).
+        catalog = self.run_job("catalog_daily", now_fn=at(1))
+        self.execute(
+            "INSERT INTO game_details (appid, store_available,"
+            " details_fetched_at, run_id) VALUES (570, FALSE, %s, %s)",
+            (datetime(2026, 10, 1, 18), catalog)
+        )
+        empty = {"steam_review_summary:570": {"response": {}}}
+        asked = []
+
+        for day in range(2, 32):
+            run = self.run_job("refresh_hourly", empty, now_fn=at(day, 10))
+
+            if self.summary_requests(run):
+                asked.append(day)
+
+            # (Its empty answer alone in a run trips the schema check here;
+            # a live run has hundreds of complete answers beside it.)
+            self.assertNotIn("review lookup failed",
+                             self.run_row(run)["warning_message"] or "")
+
+        # Its own day of the 30 (MySQL TO_DAYS = ordinal + 365).
+        self.assertEqual(asked, [
+            day for day in range(2, 32)
+            if (570 + datetime(2026, 10, day).toordinal() + 365) % 30 == 0
+        ])
+        self.assertEqual(len(asked), 1)
+
+    @patch.dict(os.environ, SETTINGS)
     def test_a_failed_run_does_not_hold_back_its_games(self):
         self.run_job("catalog_daily", now_fn=at(1))
 
