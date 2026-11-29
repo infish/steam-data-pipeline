@@ -231,6 +231,31 @@ def hbar(df, value, label, height=None, x_title=None, value_format=",.0f",
     return figure
 
 
+def diverging_hbar(df, value, label, x_title, hovertemplate,
+                   customdata_columns=(), suffix="%", decimals=1):
+    """Horizontal bars around zero: blue for a rise, red for a fall.
+
+    The biggest moves either way, largest rise at the top. hovertemplate
+    uses %{y}, %{x} and %{customdata[i]} for customdata_columns.
+    """
+    t = tokens()
+    df = df.sort_values(value)
+    figure = go.Figure(go.Bar(
+        x=df[value],
+        y=df[label],
+        orientation="h",
+        marker={"color": [t.rise if v >= 0 else t.fall for v in df[value]]},
+        customdata=df[list(customdata_columns)] if customdata_columns else None,
+        hovertemplate=hovertemplate + "<extra></extra>",
+    ))
+    style(figure, height=max(220, 30 * len(df) + 40), legend=False,
+          x_title=x_title)
+    figure.update_xaxes(showgrid=True, zeroline=True, zerolinecolor=t.axis,
+                        ticksuffix=suffix, tickformat=f".{decimals}~f")
+    figure.update_yaxes(showgrid=False)
+    return figure
+
+
 def count_ticks(max_value):
     """Axis settings for counts: SI ticks (500k, 1M) for large values, whole
     numbers for small ones, where SI would print 0.5 as "500m"."""

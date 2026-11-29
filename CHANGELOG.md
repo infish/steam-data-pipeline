@@ -2,10 +2,41 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
-## v1.4.3 — 2026-11-08
+## v1.5.0 — 2026-11-29
+
+### Added
+
+- **Trends**, a new dashboard page:
+  - **Steam activity:** players in the top-100 games hour by hour over
+    14 days, and a typical week as a weekday-by-hour heatmap (Prague time),
+    with the week's busiest and quietest hour.
+  - **When each game peaks:** games by the hour their daily peak usually
+    falls in; Game detail also says when its game is usually busiest.
+  - **Top 100:** the biggest climbers and fallers in Valve's daily-peak
+    chart against a week earlier, newcomers, and how many games never left.
+  - **Sales:** the share of catalog games on sale each day (US Store) and
+    the deepest discounts now.
+  - **Review mood:** games whose reviews of the last four weeks are kinder
+    or harsher than their lifetime share.
+  - **Updates:** average daily players in the week after a developer's
+    patch notes against the week before (a correlation, labelled so).
+
+### Changed
+
+- Numbers count up more slowly towards the end (1.9 s, strong ease-out).
+- The Request budget tab judges each API over its own period: SteamSpy's
+  weekly pages over 7 days and its tag lookups over 30, so they no longer
+  show 500% on page days.
+- Each game's SteamSpy tag interval is 75-100% of `TAG_REFRESH_DAYS`, so the
+  tags fetched in one week no longer all fall due in the same week.
 
 ### Fixed
 
+- A SteamSpy page that fails (its server answered "Too many connections" on
+  2026-11-28) gets one more try after the other pages, and a page with fewer
+  than 1,000 games is a run warning. SteamSpy started updating again on
+  2026-11-14 with short pages, which silently shrank the weekly snapshot
+  from about 5,000 games to 3,500 (docs/sources.md).
 - On phones whose browser forces its own font (seen on a Samsung phone with
   a custom font style), icons showed as their names ("warning",
   "keyboard_double_arrow_right") spilled over the text beside them. The
@@ -15,6 +46,7 @@ This file records user-visible changes to the Steam data pipeline.
   were asked daily and each time left a warning on the run (and on the
   Overview page). They are now asked once a month, and an empty answer for
   them is logged instead of being a warning.
+- Replaced a pandas timedelta spelling that warns of a future error.
 
 ## v1.4.2 — 2026-10-26
 

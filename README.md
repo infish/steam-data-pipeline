@@ -347,7 +347,7 @@ Every chart has a caption saying where its numbers come from and what its
 timestamp means.
 
 The sidebar groups the pages into **Explore** (Overview, Game detail, Market
-explorer) and **Operate** (Pipeline, Explorer), and shows a status
+explorer, Trends) and **Operate** (Pipeline, Explorer), and shows a status
 badge for each job's latest run (ok, warnings, late, failed) with its age,
 plus a link to Pipeline when data checks fail. Each page opens with
 bordered headline numbers and then splits its detail into tabs. Charts share
@@ -383,7 +383,8 @@ means something:
 - **Gauges:** the Store-peak tile fills to the share of its limit used, and
   each source on the Freshness tab drains as its data ages and refills on
   every fetch.
-- **Numbers** count up to their value when a page opens or a value changes.
+- **Numbers** count up to their value when a page opens or a value changes,
+  slowing down towards the end.
 
 Everything stops for visitors whose system asks for reduced motion.
 
@@ -396,8 +397,9 @@ meaning and nothing where it is decoration.
 | Page | Shows |
 | --- | --- |
 | Overview | players right now (Valve) with the change since the previous hour, games in the catalog, sources fresh; most played now; biggest week-over-week moves; links to the other pages |
-| Game detail | Store attributes and SteamSpy tags; daily peak, average and 7-day average players with patch-notes markers; top-100 rank; hourly players; review sentiment drift and monthly review history; price history as a step chart |
+| Game detail | Store attributes and SteamSpy tags; daily peak, average and 7-day average players with patch-notes markers; top-100 rank; hourly players and the hour the game is usually busiest; review sentiment drift and monthly review history; price history as a step chart |
 | Market explorer | genre and tag summaries, release-year groups, free versus paid |
+| Trends | Steam activity (players in the top-100 games hour by hour, a typical week as a weekday-by-hour heatmap, the hour each game usually peaks); top-100 climbers, fallers and newcomers; the share of games on sale each day and the deepest discounts; review mood (recent reviews against the lifetime share); players in the week after an update |
 | Pipeline | jobs healthy, sources fresh, checks failing and the busiest Store window at a glance; tabs for run history and durations per job, where each job's latest run spent its time (steps, rate-limit waiting, requests) and run time by phase over 14 days, freshness per source, checks not passing now, SteamSpy staleness and raw duplicate rates, request budget used versus planned |
 | Explorer | tables, views and marts with their columns, and predefined example queries |
 
@@ -1081,7 +1083,7 @@ The TrueNAS deployment runs:
 - an optional manual one-shot pipeline service
 
 The application image follows the `stable` tag, which moves to each
-published release (currently v1.4.3):
+published release (currently v1.5.0):
 
 ```text
 ghcr.io/infish/steam-data-pipeline:stable

@@ -253,7 +253,7 @@ with players_tab:
                 filled["observation_date"].max()
 
             for event_time in pd.to_datetime(events["event_time"]):
-                if first <= event_time <= last + pd.Timedelta(days=1):
+                if first <= event_time <= last + pd.Timedelta(1, unit="D"):
                     figure.add_vline(
                         x=event_time,
                         line_dash="dot",
@@ -315,6 +315,23 @@ with players_tab:
                 y_title="Players",
                 x_format="%Y-%m-%d %H:%M",
             ))
+
+            peak_hour = cached_read_sql(
+                "SELECT typical_peak_hour_prague, days_with_that_peak_hour,"
+                " days_counted FROM mart_player_peak_hours WHERE appid = %s",
+                params=(appid,)
+            )
+
+            if not peak_hour.empty:
+                peak = peak_hour.iloc[0]
+                st.caption(
+                    f"Usually busiest at "
+                    f"**{int(peak['typical_peak_hour_prague']):02d}:00** "
+                    f"Prague time: the day's peak fell in that hour on "
+                    f"{int(peak['days_with_that_peak_hour'])} of "
+                    f"{int(peak['days_counted'])} days with hourly data. "
+                    "The Trends page compares all games."
+                )
 
             if latest_values_identical(hourly["current_players"]):
                 st.warning(

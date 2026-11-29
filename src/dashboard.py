@@ -39,6 +39,8 @@ navigation = st.navigation({
                 icon=":material/sports_esports:"),
         st.Page("dashboard_pages/2_Market_explorer.py",
                 title="Market explorer", icon=":material/category:"),
+        st.Page("dashboard_pages/5_Trends.py", title="Trends",
+                icon=":material/trending_up:"),
     ],
     "Operate": [
         st.Page("dashboard_pages/3_Pipeline_health.py", title="Pipeline",

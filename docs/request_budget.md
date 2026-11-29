@@ -15,7 +15,7 @@ the number of app IDs in `STEAM_TRACKED_APPIDS` (default 3).
 | | | SteamSpy `request=appdetails` | tracked apps off the catalog pages (≤ 3), on page days | ≤ 3 |
 | | | Steam Store price batch | catalog games ÷ 200 (≈ 26 at 5,000 games) | ≈ 26 |
 | `refresh_hourly` | 24 | Steam Store `api/appdetails` | catalog ÷ (`DETAILS_REFRESH_DAYS` × 24): ≈ 31 at 5,000 games | ≈ 740 |
-| | | SteamSpy `request=appdetails` (tags) | the refreshed games whose tags are missing or older than `TAG_REFRESH_DAYS` (30) | ≈ 170 once every game has tags |
+| | | SteamSpy `request=appdetails` (tags) | the refreshed games whose tags are missing or older than their interval (75-100% of `TAG_REFRESH_DAYS`, 30, by app ID) | ≈ 210 once every game has tags (≈ 6,300 per 30 days) |
 | | | Steam review summary | the games due: daily, or every `QUIET_REVIEWS_REFRESH_DAYS` (3) for games whose total did not change; at most catalog ÷ (`REVIEWS_REFRESH_DAYS` × 24) ≈ 211 at 5,000 games | ≤ 5,040; ≈ 4,330 if 21% are quiet |
 | `reviews_daily` | 1 | Steam review summary | tracked apps (3) | 3 |
 | | | Steam review histogram | tracked apps (3) | 3 |
@@ -27,10 +27,18 @@ the number of app IDs in `STEAM_TRACKED_APPIDS` (default 3).
 | Source | Requests per day | Peak rate | Limit used for planning | Headroom |
 | --- | --- | --- | --- | --- |
 | Valve Web API (top concurrent, current players, most played, news) | ≤ 123 | ≤ 5 per hourly run | keep modest; no published keyless limit | n/a |
-| SteamSpy `request=all` | ≈ 0.14 | 1 per week | 1 per 60 s | ample |
-| SteamSpy other requests | ≤ 123 | at most 1 per 1.1 s (paced) | 1 per s | the interval is 10% above the limit |
+| SteamSpy `request=all` | 5 per week (6 when a page needs its second try) | 1 per 60 s (paced) | 1 per 60 s | ample |
+| SteamSpy other requests | ≈ 210 on average | at most 1 per 1.1 s (paced) | 1 per s | the interval is 10% above the limit |
 | Steam Store (`api/appdetails`, price batches, `appreviewhistogram`) | ≈ 770 at 5,000 games | at most 1 per 2.1 s (paced) | 150 per 5 min | every run stays under 143 per 5 minutes by its pacing, and the scheduler runs one job at a time |
 | Web API `GetAppReviews` (review summaries) | ≤ 5,040 at 5,000 games | at most 1 per 1.2 s (paced) | 250 per 5 min | tested without refusal at 300 per 5 minutes (sources.md, rate limits) |
+
+The dashboard's Request budget tab judges each API over its own period:
+the SteamSpy pages over 7 days and its tag lookups over 30 days, the others
+over 24 hours. A daily view of the weekly pages showed 500% on page days
+and 0% otherwise. The tags were all fetched in one week of October 2026, so
+until v1.5.0 they all fell due in one week a month (about 900 a day, then
+none); since then each game's interval depends on its app ID, which spreads
+them out a little more every cycle.
 
 ## How the limits are enforced
 
