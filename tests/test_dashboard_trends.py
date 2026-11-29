@@ -1,0 +1,108 @@
+import unittest
+from datetime import date, datetime, timedelta, timezone
+from unittest.mock import patch
+
+import pandas as pd
+import streamlit as st
+from streamlit.testing.v1 import AppTest
+
+import dashboard_common
+
+NOW = datetime.now(timezone.utc).replace(
+    tzinfo=None, minute=7, second=0, microsecond=0
+)
+
+
+def hourly_totals():
+    hours = [NOW - timedelta(hours=h) for h in range(24 * 10)]
+    return pd.DataFrame({
+        "run_id": range(len(hours)),
+        "measured_at": hours,
+        "players": [4_000_000 + 100_000 * (h.hour % 12) for h in hours],
+        "games": 100,
+    })
+
+
+FAKE = {
+    "source = 'top100'": hourly_totals,
+    "FROM mart_player_peak_hours": lambda: pd.DataFrame(
+        {"hour": [15, 21, 4], "games": [40, 20, 3]}
+    ),
+    "board.rollup_date = (": lambda: pd.DataFrame({
+        "appid": [1, 2, 3], "name": ["Climber", "Faller", "Newcomer"],
+        "player_rank": [5, 30, 60], "last_week_rank": [40, 10, 148],
+        "peak_players": [90_000, 20_000, 8_000],
+        "rollup_date": [date.today()] * 3,
+    }),
+    "MIN(rollup_date) AS day": lambda: pd.DataFrame({"day": [date(2026, 10, 12)]}),
+    "AS always": lambda: pd.DataFrame({"games": [80]}),
+    "WITH RECURSIVE days": lambda: pd.DataFrame({
+        "day": [date(2026, 11, 27), date(2026, 11, 28)],
+        "priced": [6000, 6000], "on_sale": [1200, 1500],
+        "avg_discount": [55.0, 60.0],
+    }),
+    "prices.is_current": lambda: pd.DataFrame({
+        "name": ["Deal"], "discount_percent": [90], "price": [1.99],
+        "full_price": [19.99],
+    }),
+    "WITH latest AS": lambda: pd.DataFrame({
+        "name": ["Kinder", "Harsher", "Too few"],
+        "positive_now": [9_500, 6_000, 1_000],
+        "total_now": [10_500, 10_200, 1_100],
+        "positive_then": [9_000, 5_900, 990],
+        "total_then": [10_000, 10_000, 1_090],
+        "days": [28, 28, 28],
+    }),
+    "FROM mart_event_impact": lambda: pd.DataFrame({
+        "name": ["Counter-Strike 2"], "title": ["Release notes"],
+        "event_time": [NOW - timedelta(days=20)],
+        "avg_players_7d_before": [1_000_000.0],
+        "avg_players_7d_after": [900_000.0], "change_pct": [-10.0],
+    }),
+}
+
+
+def fake_read_sql(query, params=()):
+    for marker, rows in FAKE.items():
+        if marker in query:
+            return rows()
+
+    raise AssertionError(f"unexpected query: {query[:80]}")
+
+
+def empty_read_sql(query, params=()):
+    return fake_read_sql(query, params).iloc[0:0]
+
+
+class TrendsPageTests(unittest.TestCase):
+    def setUp(self):
+        st.cache_data.clear()
+
+    def run_page(self, read_sql):
+        with patch.object(dashboard_common, "read_sql", read_sql):
+            app = AppTest.from_file(
+                "../src/dashboard_pages/5_Trends.py", default_timeout=30
+            )
+            app.run()
+
+        return app
+
+    def test_every_tab_draws_from_its_data(self):
+        app = self.run_page(fake_read_sql)
+
+        self.assertEqual(len(app.exception), 0)
+        metrics = {metric.label: metric.value for metric in app.metric}
+        self.assertEqual(metrics["New this week"], "1")
+        self.assertEqual(metrics["On sale now"], "1,500")
+        # "Too few" has 10 new reviews, under the 100 needed.
+        self.assertEqual(metrics["Games compared"], "2")
+
+    def test_an_empty_database_shows_notes_not_errors(self):
+        app = self.run_page(empty_read_sql)
+
+        self.assertEqual(len(app.exception), 0)
+        self.assertGreaterEqual(len(app.info), 5)
+
+
+if __name__ == "__main__":
+    unittest.main()

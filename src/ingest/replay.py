@@ -70,11 +70,23 @@ def route_for(url, params):
     return f"unknown:{path}"
 
 
+class InTurn:
+    """Answers for one fixture route, one per request in turn; the last one
+    repeats (for example a failure, then the page on the second try)."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+
+    def next(self):
+        return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+
+
 class FixtureSession:
     """A requests-like session answering from recorded fixtures.
 
     overrides maps a route (see route_for) to a payload (dict or list), an
-    (http_status, payload) tuple, or an exception instance to raise.
+    (http_status, payload) tuple, an exception instance to raise, or
+    InTurn(...) of those.
     """
 
     FIXTURE_FILES = {
@@ -100,6 +112,9 @@ class FixtureSession:
 
         if route in self.overrides:
             answer = self.overrides[route]
+
+            if isinstance(answer, InTurn):
+                answer = answer.next()
 
             if isinstance(answer, BaseException):
                 raise answer

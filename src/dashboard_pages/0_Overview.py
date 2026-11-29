@@ -199,7 +199,7 @@ with right:
             )
 
 st.markdown("#### Explore further")
-links = st.columns(4)
+links = st.columns(5)
 
 with links[0]:
     st.page_link("dashboard_pages/1_Game_detail.py",
@@ -212,11 +212,16 @@ with links[1]:
     st.caption("Genres, tags, release years, free versus paid.")
 
 with links[2]:
+    st.page_link("dashboard_pages/5_Trends.py",
+                 label="Trends", icon=":material/trending_up:")
+    st.caption("When Steam is busy, chart climbers, sales, review mood.")
+
+with links[3]:
     st.page_link("dashboard_pages/3_Pipeline_health.py",
                  label="Pipeline", icon=":material/monitor_heart:")
     st.caption("Runs, freshness, data-quality checks, request budget.")
 
-with links[3]:
+with links[4]:
     st.page_link("dashboard_pages/4_SQL_explorer.py",
                  label="Explorer", icon=":material/database:")
     st.caption("Browse tables and marts, run example queries.")

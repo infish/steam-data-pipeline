@@ -504,6 +504,21 @@ class ReviewSummaryTests(unittest.TestCase):
         self.assertEqual(result, [])
         self.assertIn("summary is missing for app 730", warnings[0])
 
+    def test_no_summary_for_a_game_the_store_no_longer_sells_is_no_warning(self):
+        # Steam answers {"response": {}} for many removed games (12180,
+        # 298520, 5280930 on 2026-10-27); a real failure still warns.
+        with self.assertLogs(level="INFO") as logs:
+            result, warnings = get_review_summaries(
+                session_with(response({"response": {}}), failing(503)),
+                [12180, 298520],
+                unsold={12180, 298520}
+            )
+
+        self.assertEqual(result, [])
+        self.assertIn("No review summary for app 12180", "\n".join(logs.output))
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("app 298520", warnings[0])
+
     def test_a_redirected_lookup_is_skipped_with_a_warning(self):
         result, warnings = get_review_summaries(
             session_with(redirected()), [730]

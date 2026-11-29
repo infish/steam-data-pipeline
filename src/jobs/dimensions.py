@@ -244,8 +244,14 @@ def refreshed_in_run(cursor, run_id):
 
 
 def tags_due(cursor, appids, refresh_days, now):
-    """The games whose SteamSpy tags are missing or older than refresh_days.
+    """The games whose SteamSpy tags are missing or older than their own
+    refresh interval.
 
+    Each game's interval is between 75% and 100% of refresh_days, fixed by
+    its app ID. The 5,000-game catalog got its tags in one week of October
+    2026, so with one shared interval they all fell due in the same week
+    every month (about 900 SteamSpy requests a day for a week, then none);
+    different intervals spread them out a little more every cycle.
     refresh_days 0 refreshes every game, as before TAG_REFRESH_DAYS existed.
     """
     appids = list(appids)
@@ -257,7 +263,9 @@ def tags_due(cursor, appids, refresh_days, now):
         f"""
         SELECT appid FROM game_details
         WHERE appid IN ({placeholders(appids)})
-          AND tags_fetched_at >= %s - INTERVAL %s DAY
+          AND tags_fetched_at >= %s - INTERVAL ROUND(
+              %s * 24 * (0.75 + MOD(appid, 100) / 400)
+          ) HOUR
         """,
         (*appids, now, refresh_days)
     )

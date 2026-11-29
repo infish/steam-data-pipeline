@@ -163,7 +163,7 @@ class RunPipelineIntegrationTests(IntegrationTestCase):
         }
         self.assertEqual(runs["catalog_daily"]["status"], "SUCCESS")
         self.assertIn(
-            "SteamSpy catalog page 0 failed: SteamSpy down",
+            "SteamSpy catalog page 0 failed twice: SteamSpy down",
             runs["catalog_daily"]["warning_message"]
         )
         # The tracked apps still got games rows, so they are measured.
@@ -171,11 +171,15 @@ class RunPipelineIntegrationTests(IntegrationTestCase):
         self.assertEqual(runs["players_hourly"]["measurements_loaded"], 3)
         self.assertEqual(runs["reviews_daily"]["status"], "SUCCESS")
 
-        (raw,) = self.query(
+        # Both tries are recorded, the second a minute after the first.
+        tries = self.query(
             "SELECT * FROM raw_api_responses WHERE source = 'steamspy_all'"
         )
-        self.assertIsNone(raw["http_status"])
-        self.assertEqual(raw["error_message"], "SteamSpy down")
+        self.assertEqual(len(tries), 2)
+
+        for raw in tries:
+            self.assertIsNone(raw["http_status"])
+            self.assertEqual(raw["error_message"], "SteamSpy down")
 
     def with_bad_rows(self):
         top_games = dict(CANNED_TOP_GAMES)

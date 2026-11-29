@@ -100,6 +100,21 @@ reference (`steamspy_unchanged_fields` in observability.md) and takes every
 current figure from Valve or the Store. [ADR 5](adr/0005-replace-steamspy-as-catalog-source.md)
 proposes replacing it as the source of the game list.
 
+**Updating again, partly (checked 2026-11-29).** From the 2026-11-14 page
+fetch the staleness check fell from about 97% to 68-74% unchanged values,
+and the values are new: app 730's positive reviews went from 7,642,084
+(2026-10-17) to 8,583,078, app 440's from 1,044,264 to 1,151,093, and
+two-week playtimes are no longer 0. Names are still old. The pages are not
+whole again: page 0 and 1 hold 1,000 games, but page 1 already ends at
+"0 .. 20,000" owners, page 2 held 544, 400 and 409 games on the next three
+fetches, page 3 88 (and once answered `Connection failed: Too many
+connections` instead of JSON), and page 4 is byte for byte the old frozen
+page every week. The five pages gave 3,513, 3,466 and 3,384 games instead
+of 4,996, with about 1,200-1,300 games coming and going each week. Since
+v1.5.0 a short page is a run warning and a failed page gets one more try;
+the pipeline still treats SteamSpy as a reference and fetches it weekly
+until the change proves lasting.
+
 Fixture: `steamspy_all/page0_tracked.json` (the three tracked apps out of the
 1,000 rows). All three were on page 0 at recording time.
 

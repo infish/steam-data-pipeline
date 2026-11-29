@@ -109,15 +109,19 @@ def price_steps(versions, until):
 
 
 def request_budget_usage(counts, windows, budget):
-    """Requests in the last 24 hours against each planned budget.
+    """Requests in each budget's period against its plan.
 
-    counts: {source: requests in the last 24 h}; windows: {source:
-    {5-minute window: requests}}. Returns one row per budget.
+    counts: {source: {period in days: requests in that many last days}};
+    windows: {source: {5-minute window: requests}}, over the last 24 hours.
+    Returns one row per budget.
     """
     rows = []
 
     for entry in budget:
-        used = sum(counts.get(source, 0) for source in entry["sources"])
+        days = entry["period_days"]
+        used = sum(
+            counts.get(source, {}).get(days, 0) for source in entry["sources"]
+        )
         window_totals = {}
 
         for source in entry["sources"]:
@@ -126,11 +130,10 @@ def request_budget_usage(counts, windows, budget):
 
         rows.append({
             "budget": entry["budget"],
-            "requests_last_24h": used,
-            "planned_per_day": entry["planned_per_day"],
-            "used_pct_of_plan": round(
-                used / entry["planned_per_day"] * 100, 1
-            ),
+            "period": "24 h" if days == 1 else f"{days} days",
+            "requests": used,
+            "planned": entry["planned"],
+            "used_pct_of_plan": round(used / entry["planned"] * 100, 1),
             "busiest_5_min": max(window_totals.values(), default=0),
             "limit": entry["limit"],
             "within_limit": (
@@ -181,3 +184,69 @@ def freshness_levels(freshness):
         })
 
     return levels
+
+
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+
+def weekly_pattern(totals):
+    """Average players by weekday and hour of the day.
+
+    totals: one row per hourly run with `measured_at` (time-zone aware, in
+    the time zone the pattern should use) and `players`. Returns 7 rows
+    (Mon..Sun) by 24 columns (hours 0..23); a slot without data is NaN.
+    """
+    frame = pd.DataFrame({
+        "weekday": totals["measured_at"].dt.weekday,
+        "hour": totals["measured_at"].dt.hour,
+        "players": totals["players"],
+    })
+    pattern = frame.pivot_table(
+        index="weekday", columns="hour", values="players", aggfunc="mean"
+    )
+    return pattern.reindex(index=range(7), columns=range(24))
+
+
+def rank_moves(leaderboard):
+    """Climbers, fallers and newcomers in Valve's daily-peak top 100.
+
+    leaderboard: one day's rows with `player_rank` and `last_week_rank`.
+    Valve ranks beyond 100 too (a game at 148 last week that is 60 now
+    climbed into the chart); None means unranked. Adds `places_moved`
+    (positive: climbed) and returns (moved, newcomers).
+    """
+    ranked = leaderboard.copy()
+    ranked["places_moved"] = ranked["last_week_rank"] - ranked["player_rank"]
+    newcomers = ranked[
+        ranked["last_week_rank"].isna() | (ranked["last_week_rank"] > 100)
+    ]
+    moved = ranked[ranked["places_moved"].notna()
+                   & (ranked["places_moved"] != 0)]
+    return moved, newcomers
+
+
+def review_mood(changes, min_new_reviews=100):
+    """How a game's recent reviews compare with its lifetime share.
+
+    changes: per game, `positive_then`/`total_then` (a summary about four
+    weeks old) and `positive_now`/`total_now`. Games with fewer than
+    min_new_reviews new reviews are left out: a handful of reviews swings
+    the share by chance. Steam sometimes reclassifies reviews, so a change
+    with fewer positive or more positive than new reviews is left out too.
+    Returns the games with `new_reviews`, `recent_share`, `lifetime_share`
+    and `mood_points` (recent minus lifetime, in percentage points).
+    """
+    frame = changes.copy()
+    frame["new_reviews"] = frame["total_now"] - frame["total_then"]
+    frame["new_positive"] = frame["positive_now"] - frame["positive_then"]
+    frame = frame[
+        (frame["new_reviews"] >= min_new_reviews)
+        & (frame["new_positive"] >= 0)
+        & (frame["new_positive"] <= frame["new_reviews"])
+    ].copy()
+    frame["recent_share"] = frame["new_positive"] / frame["new_reviews"] * 100
+    frame["lifetime_share"] = (
+        frame["positive_now"] / frame["total_now"] * 100
+    )
+    frame["mood_points"] = frame["recent_share"] - frame["lifetime_share"]
+    return frame

@@ -1,4 +1,5 @@
 import json
+import logging
 from itertools import takewhile
 
 import requests
@@ -322,6 +323,14 @@ ENRICHMENT_ERRORS = (
 )
 
 
+class MissingReviewSummary(ValueError):
+    """Steam answered without a review summary.
+
+    It does for some games it no longer sells (an empty {"response": {}}).
+    For those that is expected, not a failure (see get_review_summaries).
+    """
+
+
 class SteamSpyUnknownApp(ValueError):
     """SteamSpy has no data for the app: it answers without a name.
 
@@ -528,7 +537,9 @@ def review_query_summary(reviews_data, appid):
     summary = reviews_data.get("query_summary")
 
     if not isinstance(summary, dict):
-        raise ValueError(f"Steam review summary is missing for app {appid}")
+        raise MissingReviewSummary(
+            f"Steam review summary is missing for app {appid}"
+        )
 
     return summary
 
@@ -605,12 +616,14 @@ def get_player_measurements(session, store=None):
 
 
 def get_review_summaries(session, appids, store=None, pace=None,
-                         keep_going=None):
+                         keep_going=None, unsold=frozenset()):
     """Return (summaries, warnings); a failed lookup skips that app.
 
     pace() is called before each request (RunContext.pace("reviews")).
     The loop stops early when keep_going() turns false (the run's time
     limit) or after CONSECUTIVE_FAILURE_LIMIT failed requests in a row.
+    `unsold` are games the Store no longer sells: Steam often has no
+    summary for them, which is logged but is not a warning.
     """
     store = store or MemoryRawStore()
     summaries = []
@@ -636,6 +649,17 @@ def get_review_summaries(session, appids, store=None, pace=None,
         try:
             summaries.append(fetch_review_summary(session, store, appid))
             streak.record()
+        except MissingReviewSummary as error:
+            streak.record(error)
+
+            if appid in unsold:
+                logging.info("No review summary for app %s, which the"
+                             " Store no longer sells", appid)
+            else:
+                warnings.append(
+                    f"Steam review lookup failed for app {appid}, "
+                    f"skipped: {error}"
+                )
         except ENRICHMENT_ERRORS as error:
             streak.record(error)
             warnings.append(

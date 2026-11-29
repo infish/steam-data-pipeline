@@ -8,6 +8,7 @@ from unittest.mock import patch
 import requests
 
 import jobs.refresh
+from ingest.replay import InTurn
 
 from .base import (
     CANNED_TOP_GAMES,
@@ -92,9 +93,53 @@ class RefreshIntegrationTests(IntegrationTestCase):
 
         run = self.run_row(run_id)
         self.assertEqual(run["status"], "SUCCESS")
-        self.assertIn("SteamSpy catalog page 1 failed", run["warning_message"])
+        self.assertIn("SteamSpy catalog page 1 failed twice",
+                      run["warning_message"])
         # Page 0 (three games) plus the backfilled tracked app.
         self.assertEqual(run["rows_loaded"], len(CANNED_TOP_GAMES) + 1)
+
+    @patch.dict(os.environ, {"STEAMSPY_PAGES": "2"})
+    def test_a_page_turned_away_once_is_tried_again(self):
+        # SteamSpy answered "Connection failed: Too many connections" for
+        # page 3 on 2026-11-28; a minute later it usually answers.
+        busy = InTurn(
+            (200, "Connection failed: Too many connections"),
+            {"4000": steamspy_game(
+                4000, "Garry's Mod", "20,000,000 .. 50,000,000", 900, 100
+            )},
+        )
+
+        run_id = self.run_job(
+            "catalog_daily", {"steamspy_all:1": busy}, now_fn=at(1)
+        )
+
+        run = self.run_row(run_id)
+        self.assertIsNone(run["warning_message"])
+        self.assertEqual(self.requests_of(run_id, "steamspy_all"),
+                         ["0", "1", "1"])
+        (game,) = self.query("SELECT name FROM games WHERE appid = 4000")
+        self.assertEqual(game["name"], "Garry's Mod")
+
+    def test_a_short_page_is_a_warning(self):
+        # Since 2026-11-14 some SteamSpy pages hold 88 to 544 games.
+        with patch("jobs.catalog.STEAMSPY_PAGE_SIZE", 1000):
+            run_id = self.run_job("catalog_daily", now_fn=at(1))
+
+        self.assertIn(
+            f"SteamSpy catalog page 0 returned {len(CANNED_TOP_GAMES)}"
+            " of 1,000 games",
+            self.run_row(run_id)["warning_message"]
+        )
+
+    def requests_of(self, run_id, source):
+        return [
+            row["page"] for row in self.query(
+                "SELECT JSON_UNQUOTE(JSON_EXTRACT(request_params, '$.page'))"
+                " AS page FROM raw_api_responses"
+                " WHERE run_id = %s AND source = %s ORDER BY response_id",
+                (run_id, source)
+            )
+        ]
 
 
 class QuietReviewsIntegrationTests(IntegrationTestCase):
@@ -159,6 +204,36 @@ class QuietReviewsIntegrationTests(IntegrationTestCase):
         self.assertNotIn("review lookup failed",
                          self.run_row(next_hour)["warning_message"] or "")
         self.assertEqual(self.summary_requests(next_day), 1)
+
+    @patch.dict(os.environ, SETTINGS)
+    def test_a_game_the_store_no_longer_sells_is_asked_monthly(self):
+        # 12180 got an empty answer and a warning every day (2026-10-27).
+        catalog = self.run_job("catalog_daily", now_fn=at(1))
+        self.execute(
+            "INSERT INTO game_details (appid, store_available,"
+            " details_fetched_at, run_id) VALUES (570, FALSE, %s, %s)",
+            (datetime(2026, 10, 1, 18), catalog)
+        )
+        empty = {"steam_review_summary:570": {"response": {}}}
+        asked = []
+
+        for day in range(2, 32):
+            run = self.run_job("refresh_hourly", empty, now_fn=at(day, 10))
+
+            if self.summary_requests(run):
+                asked.append(day)
+
+            # (Its empty answer alone in a run trips the schema check here;
+            # a live run has hundreds of complete answers beside it.)
+            self.assertNotIn("review lookup failed",
+                             self.run_row(run)["warning_message"] or "")
+
+        # Its own day of the 30 (MySQL TO_DAYS = ordinal + 365).
+        self.assertEqual(asked, [
+            day for day in range(2, 32)
+            if (570 + datetime(2026, 10, day).toordinal() + 365) % 30 == 0
+        ])
+        self.assertEqual(len(asked), 1)
 
     @patch.dict(os.environ, SETTINGS)
     def test_a_failed_run_does_not_hold_back_its_games(self):
@@ -227,7 +302,11 @@ class SteamSpyPagesDueIntegrationTests(IntegrationTestCase):
         # Two pages wanted now; the last fetch asked only for page 0.
         with patch.dict(os.environ, {"STEAMSPY_PAGES": "2"}):
             raised = self.run_job(
-                "catalog_daily", {"steamspy_all:1": {}}, now_fn=at(3)
+                "catalog_daily",
+                {"steamspy_all:1": {"4000": steamspy_game(
+                    4000, "Garry's Mod", "20,000,000 .. 50,000,000", 900, 100
+                )}},
+                now_fn=at(3)
             )
             after = self.run_job("catalog_daily", now_fn=at(4))
 

@@ -4,12 +4,15 @@ from datetime import datetime
 import pandas as pd
 
 from api.steam_api import API_INTERVALS
-from dashboard_common import REQUEST_BUDGET
+from dashboard_common import REQUEST_BUDGET, REQUEST_PERIODS
 from dashboard_data import (
     build_measurement_series,
     latest_values_identical,
     price_steps,
+    rank_moves,
     request_budget_usage,
+    review_mood,
+    weekly_pattern,
     with_missing_days,
 )
 
@@ -167,21 +170,43 @@ class RequestBudgetTests(unittest.TestCase):
         budget = [{
             "budget": "Store",
             "sources": ("a", "b"),
-            "planned_per_day": 100,
+            "planned": 100,
+            "period_days": 1,
             "limit": "150 per 5 min",
             "window_limit": 150,
         }]
 
         usage = request_budget_usage(
-            {"a": 30, "b": 20, "c": 999},
+            {"a": {1: 30, 7: 200}, "b": {1: 20}, "c": {1: 999}},
             {"a": {1: 10, 2: 20}, "b": {2: 5, 3: 15}},
             budget
         ).iloc[0]
 
-        self.assertEqual(usage["requests_last_24h"], 50)
+        self.assertEqual(usage["requests"], 50)
+        self.assertEqual(usage["period"], "24 h")
         self.assertEqual(usage["used_pct_of_plan"], 50.0)
         self.assertEqual(usage["busiest_5_min"], 25)
         self.assertTrue(usage["within_limit"])
+
+    def test_a_weekly_source_is_judged_over_its_week(self):
+        # The 5 SteamSpy pages arrive in one run a week: against a daily
+        # plan of 1 they showed as 500% on page days (2026-11-28).
+        (pages,) = [
+            entry for entry in REQUEST_BUDGET
+            if entry["budget"] == "SteamSpy request=all"
+        ]
+
+        usage = request_budget_usage(
+            {"steamspy_all": {1: 5, 7: 5, 30: 20}}, {}, [pages]
+        ).iloc[0]
+
+        self.assertEqual(usage["period"], "7 days")
+        self.assertEqual(usage["used_pct_of_plan"], 100.0)
+
+    def test_every_budget_period_is_counted(self):
+        self.assertTrue(all(
+            entry["period_days"] in REQUEST_PERIODS for entry in REQUEST_BUDGET
+        ))
 
     def test_every_source_counts_in_one_budget(self):
         sources = [
@@ -214,6 +239,50 @@ class LatestValuesIdenticalTests(unittest.TestCase):
     def test_any_change_or_too_few_values(self):
         self.assertFalse(latest_values_identical([7, 7, 8]))
         self.assertFalse(latest_values_identical([7, 7]))
+
+
+class TrendsDataTests(unittest.TestCase):
+    def test_weekly_pattern_averages_by_weekday_and_hour(self):
+        times = pd.to_datetime([
+            "2026-11-23 20:00", "2026-11-30 20:00", "2026-11-29 04:00",
+        ]).tz_localize("Europe/Prague")
+        pattern = weekly_pattern(pd.DataFrame(
+            {"measured_at": times, "players": [100, 300, 50]}
+        ))
+
+        self.assertEqual(pattern.shape, (7, 24))
+        self.assertEqual(pattern.loc[0, 20], 200)  # two Mondays at 20:00
+        self.assertEqual(pattern.loc[6, 4], 50)    # Sunday 04:00
+        self.assertTrue(pd.isna(pattern.loc[2, 12]))
+
+    def test_rank_moves_finds_climbers_and_newcomers(self):
+        moved, newcomers = rank_moves(pd.DataFrame({
+            "name": ["up", "same", "new", "unranked"],
+            "player_rank": [5, 7, 60, 90],
+            "last_week_rank": [40, 7, 148, None],
+        }))
+
+        self.assertEqual(
+            dict(zip(moved["name"], moved["places_moved"])),
+            {"up": 35, "new": 88},
+        )
+        self.assertEqual(list(newcomers["name"]), ["new", "unranked"])
+
+    def test_review_mood_compares_recent_with_lifetime(self):
+        mood = review_mood(pd.DataFrame({
+            "name": ["kinder", "few", "reclassified"],
+            "positive_then": [900, 10, 500],
+            "total_then": [1000, 20, 1000],
+            "positive_now": [1090, 12, 400],
+            "total_now": [1200, 25, 1200],
+        }))
+
+        (row,) = mood.itertuples()
+        self.assertEqual(row.name, "kinder")
+        self.assertEqual(row.new_reviews, 200)
+        self.assertAlmostEqual(row.recent_share, 95.0)
+        self.assertAlmostEqual(row.lifetime_share, 1090 / 1200 * 100)
+        self.assertGreater(row.mood_points, 0)
 
 
 if __name__ == "__main__":

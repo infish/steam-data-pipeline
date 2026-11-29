@@ -101,7 +101,9 @@ run's answers, up to 20: a change of format hits every answer, so it is a
 `fail`, with the missing fields in `details`, only when **none** of them is
 complete. One odd answer among complete ones passes, noted in `details`;
 Steam answers some removed games with an empty review summary, for
-example. For sources with one request per run this is the newest answer, as
+example. Those games (no longer sold on the Store, no recent summary) are
+asked only once a month, and their empty answer is logged, not a run
+warning; a real failure, such as a timeout, still warns. For sources with one request per run this is the newest answer, as
 before. A unit test checks that the recorded responses in
 `tests/fixtures/sources/` satisfy the same rules.
 

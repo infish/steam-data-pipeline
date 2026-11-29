@@ -39,6 +39,8 @@ from transform.data_transformer import transform_games_data
 
 
 LOGGED_REJECTIONS_LIMIT = 20
+# SteamSpy serves its catalog in pages of 1,000 games.
+STEAMSPY_PAGE_SIZE = 1000
 
 
 def load_games(cursor, df, observed_at):
@@ -228,6 +230,28 @@ def steamspy_page_due(ctx):
     return (ctx.now_fn().date() - newest.date()).days >= interval_days
 
 
+def fetch_steamspy_page(ctx, page):
+    """One SteamSpy catalog page; a short page is a run warning.
+
+    Since SteamSpy started updating again (2026-11-14) some of its pages
+    come back short (88 to 544 of 1,000 games), which silently shrank the
+    weekly snapshot from about 5,000 games to 3,500.
+    """
+    # SteamSpy allows one page a minute; the page also counts towards its
+    # 1-per-second interval for appdetails.
+    ctx.pace("steamspy_all")
+    ctx.pace("steamspy")
+    rows = get_top_games(ctx.session, ctx.store, page)
+
+    if len(rows) < STEAMSPY_PAGE_SIZE:
+        ctx.warn(
+            f"SteamSpy catalog page {page} returned {len(rows)} of"
+            f" {STEAMSPY_PAGE_SIZE:,} games"
+        )
+
+    return rows
+
+
 def load_steamspy_page(ctx):
     """Fetch, validate and load the SteamSpy page; return the counters."""
     data = {}
@@ -235,6 +259,8 @@ def load_steamspy_page(ctx):
 
     with ctx.step("fetch_catalog"):
         pages = range(first_page, first_page + get_steamspy_pages())
+
+        failed = []
 
         for page in pages:
             if ctx.out_of_time():
@@ -244,17 +270,28 @@ def load_steamspy_page(ctx):
                 ))
                 break
 
-            # SteamSpy allows one page a minute; the page also counts
-            # towards its 1-per-second interval for appdetails.
-            ctx.pace("steamspy_all")
-            ctx.pace("steamspy")
+            try:
+                data.update(fetch_steamspy_page(ctx, page))
+            except ENRICHMENT_ERRORS:
+                failed.append(page)
+
+        # SteamSpy's own server sometimes turns a page away ("Connection
+        # failed: Too many connections", 2026-11-28); a minute later it
+        # usually answers, so each failed page gets one more try.
+        for page in failed:
+            if ctx.out_of_time():
+                ctx.warn(f"SteamSpy catalog page {page} failed; no time"
+                         " left to try it again")
+                continue
 
             try:
-                data.update(get_top_games(ctx.session, ctx.store, page))
+                data.update(fetch_steamspy_page(ctx, page))
             except ENRICHMENT_ERRORS as error:
-                # SteamSpy is a frozen reference (ADR 5): a missing page is
-                # a warning, not a failed run; prices still run.
-                ctx.warn(f"SteamSpy catalog page {page} failed: {error}")
+                # SteamSpy is a reference (ADR 5): a missing page is a
+                # warning, not a failed run; prices still run.
+                ctx.warn(
+                    f"SteamSpy catalog page {page} failed twice: {error}"
+                )
 
     if not data:
         return 0, 0, 0
