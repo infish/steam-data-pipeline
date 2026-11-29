@@ -109,15 +109,19 @@ def price_steps(versions, until):
 
 
 def request_budget_usage(counts, windows, budget):
-    """Requests in the last 24 hours against each planned budget.
+    """Requests in each budget's period against its plan.
 
-    counts: {source: requests in the last 24 h}; windows: {source:
-    {5-minute window: requests}}. Returns one row per budget.
+    counts: {source: {period in days: requests in that many last days}};
+    windows: {source: {5-minute window: requests}}, over the last 24 hours.
+    Returns one row per budget.
     """
     rows = []
 
     for entry in budget:
-        used = sum(counts.get(source, 0) for source in entry["sources"])
+        days = entry["period_days"]
+        used = sum(
+            counts.get(source, {}).get(days, 0) for source in entry["sources"]
+        )
         window_totals = {}
 
         for source in entry["sources"]:
@@ -126,11 +130,10 @@ def request_budget_usage(counts, windows, budget):
 
         rows.append({
             "budget": entry["budget"],
-            "requests_last_24h": used,
-            "planned_per_day": entry["planned_per_day"],
-            "used_pct_of_plan": round(
-                used / entry["planned_per_day"] * 100, 1
-            ),
+            "period": "24 h" if days == 1 else f"{days} days",
+            "requests": used,
+            "planned": entry["planned"],
+            "used_pct_of_plan": round(used / entry["planned"] * 100, 1),
             "busiest_5_min": max(window_totals.values(), default=0),
             "limit": entry["limit"],
             "within_limit": (

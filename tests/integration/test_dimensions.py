@@ -202,6 +202,19 @@ class DimensionsIntegrationTests(IntegrationTestCase):
 
         self.assertEqual(self.tag_requests(third), [570, 620, 730, 427520])
 
+    def test_each_game_has_its_own_tag_interval(self):
+        # 75% to 100% of TAG_REFRESH_DAYS by app ID, so tags fetched in the
+        # same week no longer all fall due in the same week again. With 30
+        # days: 620 and 427520 after 24 days, 730 after 24.75, 570 after
+        # 27.75.
+        with patch.dict(os.environ, {"TAG_REFRESH_DAYS": "30"}):
+            self.run_catalog_and_refresh(now_fn=at(1))
+            day_26 = self.run_catalog_and_refresh(now_fn=at(26))
+            day_29 = self.run_catalog_and_refresh(now_fn=at(29))
+
+        self.assertEqual(self.tag_requests(day_26), [620, 730, 427520])
+        self.assertEqual(self.tag_requests(day_29), [570])
+
     def test_each_run_refreshes_the_stalest_games(self):
         with patch.dict(os.environ, {"STORE_DETAILS_PER_RUN": "2"}):
             first = self.run_catalog_and_refresh(now_fn=at(1))

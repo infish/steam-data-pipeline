@@ -8,6 +8,7 @@ import streamlit as st
 from dashboard_common import (
     CURRENT_JOBS,
     REQUEST_BUDGET,
+    REQUEST_PERIODS,
     cache_note,
     cached_read_sql,
     current_check_results,
@@ -53,8 +54,24 @@ requests = cached_read_sql("""
     WHERE fetched_at >= UTC_TIMESTAMP() - INTERVAL 24 HOUR
     GROUP BY source, window_5_min
 """)
+# Requests per source over each budget period (1, 7 and 30 days).
+period_counts = cached_read_sql(f"""
+    SELECT source, {", ".join(
+        f"SUM(fetched_at >= UTC_TIMESTAMP() - INTERVAL {days} DAY)"
+        f" AS last_{days}"
+        for days in REQUEST_PERIODS
+    )}
+    FROM raw_api_responses
+    WHERE fetched_at >= UTC_TIMESTAMP() - INTERVAL {max(REQUEST_PERIODS)} DAY
+    GROUP BY source
+""")
 usage = request_budget_usage(
-    requests.groupby("source")["requests"].sum().to_dict(),
+    {
+        row["source"]: {
+            days: int(row[f"last_{days}"]) for days in REQUEST_PERIODS
+        }
+        for _, row in period_counts.iterrows()
+    },
     {
         source: dict(zip(group["window_5_min"], group["requests"]))
         for source, group in requests.groupby("source")
@@ -565,8 +582,11 @@ with stale_tab:
 
 with budget_tab:
     with card(
-        "Requests in the last 24 hours",
-        "Against the planned daily volume per API (docs/request_budget.md)."
+        "Requests against plan",
+        "Each API against its planned volume (docs/request_budget.md), over "
+        "its own period: the SteamSpy pages come weekly and its tag lookups "
+        "in a monthly cycle, so a day would swing between none and several "
+        "times the plan."
     ):
         t = tokens()
         figure = go.Figure(go.Bar(
@@ -574,17 +594,18 @@ with budget_tab:
             y=usage["budget"],
             orientation="h",
             marker={"color": t.series[0]},
-            customdata=usage[["requests_last_24h", "planned_per_day"]],
+            customdata=usage[["requests", "planned", "period"]],
             hovertemplate=(
-                "<b>%{y}</b><br>%{customdata[0]} of %{customdata[1]} "
-                "planned (%{x:.0f}%)<extra></extra>"
+                "<b>%{y}</b><br>%{customdata[0]:,} of %{customdata[1]:,} "
+                "planned in the last %{customdata[2]} (%{x:.0f}%)"
+                "<extra></extra>"
             ),
         ))
         figure.add_vline(x=100, line_width=1, line_color=t.muted,
                          annotation_text="plan",
                          annotation_font_color=t.muted)
         style(figure, height=240, legend=False,
-              x_title="Requests in the last 24 h (% of plan)")
+              x_title="Requests in the period (% of plan)")
         figure.update_xaxes(showgrid=True, ticksuffix="%")
         show(figure)
 
@@ -598,8 +619,9 @@ with budget_tab:
             width="stretch",
             column_config={
                 "budget": "API",
-                "requests_last_24h": "Requests (24 h)",
-                "planned_per_day": "Planned per day",
+                "period": "Period",
+                "requests": "Requests",
+                "planned": "Planned",
                 "used_pct_of_plan": st.column_config.NumberColumn(
                     "% of plan", format="%.0f%%"),
                 "busiest_5_min": "Busiest 5 min",

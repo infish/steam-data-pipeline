@@ -25,28 +25,37 @@ class DashboardBusy(RuntimeError):
     """Every database connection stayed in use for DB_WAIT_SECONDS; the
     pages show a short note instead of an error (dashboard.py)."""
 
-# Planned requests per day and the limits they are measured against
-# (docs/request_budget.md).
+# Planned requests and the limits they are measured against
+# (docs/request_budget.md). Each budget is judged over its own period: the
+# SteamSpy pages come weekly and the tags in a monthly cycle, so their last
+# 24 hours swing between nothing and several times a daily share.
+REQUEST_PERIODS = (1, 7, 30)
 REQUEST_BUDGET = [
     {
         "budget": "Valve Web API",
         "sources": ("valve_top_concurrent", "valve_current_players",
                     "valve_most_played", "steam_news"),
-        "planned_per_day": 123,
+        "planned": 123,
+        "period_days": 1,
         "limit": "no published keyless limit; keep modest",
         "window_limit": None,
     },
     {
         "budget": "SteamSpy request=all",
         "sources": ("steamspy_all",),
-        "planned_per_day": 1,
+        # STEAMSPY_PAGES (5) every STEAMSPY_PAGE_INTERVAL_DAYS (7).
+        "planned": 5,
+        "period_days": 7,
         "limit": "1 per 60 s",
         "window_limit": None,
     },
     {
         "budget": "SteamSpy other requests",
         "sources": ("steamspy_appdetails",),
-        "planned_per_day": 173,
+        # Tags: about one request per catalog game per TAG_REFRESH_DAYS
+        # (30), plus a few tracked-app lookups on page days.
+        "planned": 6300,
+        "period_days": 30,
         "limit": "1 per s (paced 1.1 s)",
         "window_limit": None,
     },
@@ -54,7 +63,8 @@ REQUEST_BUDGET = [
         "budget": "Steam Store",
         "sources": ("store_appdetails", "store_prices",
                     "steam_review_histogram"),
-        "planned_per_day": 770,
+        "planned": 770,
+        "period_days": 1,
         "limit": "150 per 5 min (paced 2.1 s)",
         "window_limit": 150,
     },
@@ -64,7 +74,8 @@ REQUEST_BUDGET = [
     {
         "budget": "Steam reviews",
         "sources": ("steam_review_summary",),
-        "planned_per_day": 5040,
+        "planned": 5040,
+        "period_days": 1,
         "limit": "300 per 5 min tested (paced 1.2 s)",
         "window_limit": 300,
     },

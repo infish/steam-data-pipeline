@@ -697,6 +697,7 @@ function createMotion() {
       if (/[0-9]/.test(node.nodeValue)) return node;
     return null;
   }
+  const COUNT_MS = 1900;
   function animateNumber(el) {
     const node = numberNode(el);
     if (!node) return;
@@ -723,16 +724,18 @@ function createMotion() {
       node.nodeValue = out;
       return true;
     };
+    // A strong ease-out (quintic): the number races most of the way, then
+    // slows right down, so the last digits tick by before it settles.
     const t0 = performance.now();
     (function step() {
-      const t = Math.min(1, (performance.now() - t0) / 900);
+      const t = Math.min(1, (performance.now() - t0) / COUNT_MS);
       const out = t < 1
-        ? format(from + (to - from) * (1 - Math.pow(1 - t, 3))) : text;
+        ? format(from + (to - from) * (1 - Math.pow(1 - t, 5))) : text;
       if (write(out) && t < 1) requestAnimationFrame(step);
     })();
     // Animation frames pause in a hidden tab: never leave a half-counted
     // number on screen.
-    setTimeout(() => write(text), 1000);
+    setTimeout(() => write(text), COUNT_MS + 100);
   }
   // Charts: when a chart first appears, each bar grows from its base (left
   // to right, bottom to top, or outward from zero for a negative value),

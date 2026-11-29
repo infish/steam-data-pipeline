@@ -4,7 +4,7 @@ from datetime import datetime
 import pandas as pd
 
 from api.steam_api import API_INTERVALS
-from dashboard_common import REQUEST_BUDGET
+from dashboard_common import REQUEST_BUDGET, REQUEST_PERIODS
 from dashboard_data import (
     build_measurement_series,
     latest_values_identical,
@@ -167,21 +167,43 @@ class RequestBudgetTests(unittest.TestCase):
         budget = [{
             "budget": "Store",
             "sources": ("a", "b"),
-            "planned_per_day": 100,
+            "planned": 100,
+            "period_days": 1,
             "limit": "150 per 5 min",
             "window_limit": 150,
         }]
 
         usage = request_budget_usage(
-            {"a": 30, "b": 20, "c": 999},
+            {"a": {1: 30, 7: 200}, "b": {1: 20}, "c": {1: 999}},
             {"a": {1: 10, 2: 20}, "b": {2: 5, 3: 15}},
             budget
         ).iloc[0]
 
-        self.assertEqual(usage["requests_last_24h"], 50)
+        self.assertEqual(usage["requests"], 50)
+        self.assertEqual(usage["period"], "24 h")
         self.assertEqual(usage["used_pct_of_plan"], 50.0)
         self.assertEqual(usage["busiest_5_min"], 25)
         self.assertTrue(usage["within_limit"])
+
+    def test_a_weekly_source_is_judged_over_its_week(self):
+        # The 5 SteamSpy pages arrive in one run a week: against a daily
+        # plan of 1 they showed as 500% on page days (2026-11-28).
+        (pages,) = [
+            entry for entry in REQUEST_BUDGET
+            if entry["budget"] == "SteamSpy request=all"
+        ]
+
+        usage = request_budget_usage(
+            {"steamspy_all": {1: 5, 7: 5, 30: 20}}, {}, [pages]
+        ).iloc[0]
+
+        self.assertEqual(usage["period"], "7 days")
+        self.assertEqual(usage["used_pct_of_plan"], 100.0)
+
+    def test_every_budget_period_is_counted(self):
+        self.assertTrue(all(
+            entry["period_days"] in REQUEST_PERIODS for entry in REQUEST_BUDGET
+        ))
 
     def test_every_source_counts_in_one_budget(self):
         sources = [

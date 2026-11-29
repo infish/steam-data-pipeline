@@ -198,6 +198,11 @@ class IntegrationTestCase(unittest.TestCase):
         settings = patch.dict(os.environ, self.BASELINE_SETTINGS)
         settings.start()
         self.addCleanup(settings.stop)
+        # The canned SteamSpy pages hold a few games each; count them as
+        # full pages (a short real page is a warning, test_refresh).
+        page_size = patch("jobs.catalog.STEAMSPY_PAGE_SIZE", 1)
+        page_size.start()
+        self.addCleanup(page_size.stop)
         self.reset_tables()
 
     def query(self, sql, params=()):
