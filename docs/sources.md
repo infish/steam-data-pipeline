@@ -84,7 +84,7 @@ Timestamps: none. The pipeline's `snapshot_time` is collection time only.
 Freshness: `Cache-Control: max-age=86400`; the response carried an `Age` and a
 `Last-Modified` header, so it is served from a cache that refreshes at most
 daily. Values can stay unchanged for long periods; see the September 2026
-stale-data incident in the README. SteamSpy values are treated as catalog
+stale-data incident ([`data_limitations.md`](data_limitations.md)). SteamSpy values are treated as catalog
 metadata, not as a time series.
 
 Caveats: `owners` is a range string (`"100,000,000 .. 200,000,000"`); prices

@@ -28,6 +28,11 @@ Measured on 2026-10-17 on a laptop, with MySQL 8.0 in Docker.
   at one a minute and 400 price batches). Review summaries would reach every
   game only every ~3 days, within the 300-request ceiling per hourly run.
   That is why the default is 5,000.
+- **Since v1.5.1** the 300-request ceiling is gone: each API gets its own
+  slice from a run-time budget (`REFRESH_BUDGET_MINUTES`, ADR 7), so Store
+  details keep a 7-day cycle up to about 47,000 games and daily review
+  summaries up to about 18,000. The live catalog grew to about 9,800 games
+  in December 2026, which is what prompted the change.
 - **Over 48 simulated hours** the first version slowed down run after run:
   three catalog marts looked up each game's latest review summary through a
   join that grew with the review history. The hourly runs reached 64 s
