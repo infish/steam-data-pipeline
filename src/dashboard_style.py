@@ -266,6 +266,30 @@ def count_ticks(max_value):
     return {"tickformat": ",d", "nticks": 5, "dtick": 1 if small else None}
 
 
+def rank_axis(ranks):
+    """Y-axis settings for a rank line: #1 at the top, ticks on whole ranks.
+
+    Plotly's own ticks land on fractions (0.2, 0.4...) that the "d" format
+    rounds to repeated labels, and a flat line would stretch down to a rank
+    0 that doesn't exist. A fixed range half a rank either side of the data
+    and a round step (at most four gaps) avoid both.
+    """
+    values = pd.Series(ranks).dropna()
+    best = int(values.min()) if not values.empty else 1
+    worst = int(values.max()) if not values.empty else 1
+    span = worst - best
+    step = next((step for step in (1, 2, 5, 10, 20, 25, 50)
+                 if span <= 4 * step), 100)
+    return {
+        "range": [worst + 0.5, best - 0.5],
+        "autorange": False,
+        "tickmode": "linear",
+        "tick0": 0,
+        "dtick": step,
+        "tickformat": "d",
+    }
+
+
 def compact(value):
     """1186957 -> '1.19M'; for tiles where the exact figure is in help."""
     if value is None or pd.isna(value):

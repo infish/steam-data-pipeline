@@ -25,6 +25,7 @@ from dashboard_style import (
     frozen_note,
     line,
     page_header,
+    rank_axis,
     show,
     style,
     tokens,
@@ -277,7 +278,7 @@ with players_tab:
                     y_format="d",
                     x_format="%Y-%m-%d",
                 )
-                figure.update_yaxes(autorange="reversed")
+                figure.update_yaxes(**rank_axis(filled["best_rank"]))
                 show(figure)
 
     hourly = build_measurement_series(

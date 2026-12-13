@@ -1,7 +1,9 @@
 import unittest
 from datetime import datetime
 
-from dashboard_style import compact, count_ticks, run_badge, time_ago
+import pandas as pd
+
+from dashboard_style import compact, count_ticks, rank_axis, run_badge, time_ago
 
 
 NOW = datetime(2026, 10, 13, 12, 0)
@@ -28,6 +30,32 @@ class CountTicksTests(unittest.TestCase):
                                           "dtick": 1})
         self.assertIsNone(count_ticks(400)["dtick"])
         self.assertEqual(count_ticks(None)["dtick"], 1)
+
+
+class RankAxisTests(unittest.TestCase):
+    def test_flat_number_one_never_shows_rank_zero(self):
+        axis = rank_axis(pd.Series([1.0, 1.0, 1.0]))
+        self.assertEqual(axis["range"], [1.5, 0.5])
+        self.assertEqual(axis["dtick"], 1)
+        self.assertEqual(axis["tickformat"], "d")
+
+    def test_small_spread_ticks_every_rank(self):
+        axis = rank_axis(pd.Series([1.0, 2.0, None]))
+        self.assertEqual(axis["range"], [2.5, 0.5])
+        self.assertEqual(axis["dtick"], 1)
+
+    def test_wide_spread_uses_round_steps(self):
+        self.assertEqual(rank_axis(pd.Series([3, 18]))["dtick"], 5)
+        self.assertEqual(rank_axis(pd.Series([1, 100]))["dtick"], 25)
+
+    def test_ticks_stay_on_whole_ranks(self):
+        axis = rank_axis(pd.Series([4, 7]))
+        self.assertEqual(axis["tickmode"], "linear")
+        self.assertEqual(axis["tick0"], 0)
+        self.assertEqual(axis["range"], [7.5, 3.5])
+
+    def test_no_ranks_falls_back_to_number_one(self):
+        self.assertEqual(rank_axis(pd.Series([None]))["range"], [1.5, 0.5])
 
 
 class TimeAgoTests(unittest.TestCase):
