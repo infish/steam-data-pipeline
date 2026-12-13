@@ -2,6 +2,15 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## Unreleased
+
+### Changed
+
+- Releases publish themselves: merging a top `CHANGELOG.md` heading with a
+  version (for example `## v1.5.3 — 2026-12-20`) into `main` runs the tests,
+  tags the commit, creates the GitHub Release with that section as its notes
+  and builds the image. See `docs/deployment.md`.
+
 ## v1.5.2 — 2026-12-13
 
 ### Fixed
