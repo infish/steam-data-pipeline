@@ -2,6 +2,20 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## Unreleased
+
+### Documentation
+
+- README shortened to a front page (about 240 lines, was 1,170): what the
+  project is, architecture with all four jobs, quick start, and a table of
+  every document. The reference material moved to `docs/operations.md`,
+  `docs/deployment.md`, `docs/jobs.md`, `docs/dashboard.md`,
+  `docs/data_model.md` and `docs/data_limitations.md`.
+- Updated for v1.5.1 (per-API refresh budget, refresh cycle and SteamSpy
+  size checks) and corrected wording that predated the Valve-chart catalog.
+- New screenshots from the live deployment, including the Trends page.
+- Removed the finished October fix plan, `PLAN.md`.
+
 ## v1.5.1 — 2026-12-13
 
 At 9,769 catalog games the hourly refresh fell behind: one shared cap of

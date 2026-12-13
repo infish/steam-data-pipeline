@@ -1,0 +1,89 @@
+# Dashboard
+
+A Streamlit multipage app (`src/dashboard.py` and `src/dashboard_pages/`).
+Every chart has a caption saying where its numbers come from and what its
+timestamp means.
+
+The sidebar groups the pages into **Explore** (Overview, Game detail, Market
+explorer, Trends) and **Operate** (Pipeline, Explorer), and shows a status
+badge for each job's latest run (ok, warnings, late, failed) with its age,
+plus a link to Pipeline when data checks fail. Each page opens with
+bordered headline numbers and then splits its detail into tabs. Charts share
+one style (`src/dashboard_style.py`): a palette checked for colour-vision
+deficiency, where a colour always means the same job or series, blue/red only
+for rise/fall, and status always shown with an icon and a label. The theme
+is black and orange, in `.streamlit/config.toml`; orange leads the chart
+palette.
+
+Motion comes from one small kit (`src/dashboard_motion.py`), and it always
+means something:
+
+- **Job dock:** while a job runs, a bubble in its colour sits at the top
+  right of every page (also on phones, where the sidebar is collapsed; there
+  it sits at the top of the page and scrolls away with it) and fills with gently moving liquid as the run progresses (time so far against
+  the median of its last 10 runs; it holds just below full when a run takes
+  longer than usual). When the run ends it fills, ripples, shows a check
+  mark (a cross if it failed) and pops away; a run shorter than a check
+  still shows its finish. Hovering shows a card with the job, what it does,
+  its progress and when it started. The dashboard checks every 3 seconds
+  with one small query shared by all visitors. A run still marked running
+  after its job's time limit plus 10 minutes was cut off (for example by an
+  app restart during an update): it gets no bubble, and the sidebar calls it
+  interrupted until the job's next run tidies it up.
+- **Charts** draw themselves when they appear: each bar grows from its base
+  (left to right, bottom to top, or outward from zero for a negative value),
+  lines draw from left to right and points pop in, while axes and labels are
+  there at once. Charts are for reading: a tap, drag or scroll shows values
+  but never zooms or pans, so a stray tap on a phone cannot trap the reader
+  in a zoomed chart.
+- **Sidebar:** each job's dot breathes while it runs, and its badge reads the
+  same 3-second check as the dock.
+- **Gauges:** the Store-peak tile fills to the share of its limit used, and
+  each source on the Freshness tab drains as its data ages and refills on
+  every fetch.
+- **Numbers** count up to their value when a page opens or a value changes,
+  slowing down towards the end.
+
+Everything stops for visitors whose system asks for reduced motion.
+
+Streamlit draws its icons as words in an icon font. Some phone browsers force
+their own font on every page (seen on a Samsung phone with a custom font
+style), which shows the words instead, spilled over the labels. The
+dashboard notices and shows a plain symbol (», ⚠, ✓) where an icon carries
+meaning and nothing where it is decoration.
+
+| Page | Shows |
+| --- | --- |
+| Overview | players right now (Valve) with the change since the previous hour, games in the catalog, sources fresh; most played now; biggest week-over-week moves; links to the other pages |
+| Game detail | Store attributes and SteamSpy tags; daily peak, average and 7-day average players with patch-notes markers; top-100 rank; hourly players and the hour the game is usually busiest; review sentiment drift and monthly review history; price history as a step chart |
+| Market explorer | genre and tag summaries, release-year groups, free versus paid |
+| Trends | Steam activity (players in the top-100 games hour by hour, a typical week as a weekday-by-hour heatmap, the hour each game usually peaks); top-100 climbers, fallers and newcomers; the share of games on sale each day and the deepest discounts; review mood (recent reviews against the lifetime share); players in the week after an update |
+| Pipeline | jobs healthy, sources fresh, checks failing and the busiest Store window at a glance; tabs for run history and durations per job, where each job's latest run spent its time (steps, rate-limit waiting, requests) and run time by phase over 14 days, freshness per source, checks not passing now, SteamSpy staleness and raw duplicate rates, request budget used versus planned |
+| Explorer | tables, views and marts with their columns, and predefined example queries |
+
+Screenshots from the live deployment:
+[overview](screenshots/overview.jpg),
+[game detail](screenshots/game-detail.jpg),
+[market explorer](screenshots/market-explorer.jpg),
+[trends](screenshots/trends.jpg),
+[pipeline](screenshots/pipeline-health.jpg),
+[explorer](screenshots/sql-explorer.jpg).
+
+Behaviour shared by all pages:
+
+- Query results are cached for 5 minutes, so a finished run can take up to
+  5 minutes to appear. The Explorer's "Run example" button always queries
+  the database directly.
+- Series built per run or per day have one point per run or day, and a run
+  or day without data leaves a gap instead of a line drawn across it.
+- Valve player points use Valve's source time when available, otherwise the
+  collection time, otherwise the run's finish time.
+- Games are selected by app ID and shown as `name (appid)`, so two games with
+  the same name stay distinct.
+
+To try the dashboard without calling the APIs, seed an empty database from
+the recorded responses in `tests/fixtures/sources/`:
+
+```bash
+docker compose run --rm pipeline python src/reprocess.py --seed-fixtures
+```
