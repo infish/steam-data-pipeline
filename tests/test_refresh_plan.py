@@ -1,6 +1,6 @@
 import unittest
 
-from jobs.refresh import lag_warnings, per_run, plan_slices
+from jobs.refresh import CATCH_UP_RUNS, lag_warnings, per_run, plan_slices
 
 
 class RefreshPlanTests(unittest.TestCase):
@@ -61,9 +61,63 @@ class RefreshPlanTests(unittest.TestCase):
         plan = plan_slices(4, 7, 1, 1, 30, 1000, 1000)
         self.assertEqual((plan.details, plan.reviews), (18, 30))
 
+    # Catch-up (v1.5.3): overdue details are spread over CATCH_UP_RUNS runs.
+    def test_overdue_details_are_spread_over_about_a_day(self):
+        # Live numbers, 2026-12-13: 3,487 of 9,769 games older than 7 days.
+        plan = plan_slices(9769, 7, 1, 15, details_overdue=3487)
+        self.assertEqual(CATCH_UP_RUNS, 24)
+        self.assertEqual(plan.details, 146)   # ceil(3,487 / 24)
+        self.assertEqual(plan.reviews, 408)   # reviews are not affected
+
+    def test_without_overdue_details_the_normal_slice_stays(self):
+        plan = plan_slices(9769, 7, 1, 15, details_overdue=0)
+        self.assertEqual(plan.details, 59)
+
+    def test_a_small_backlog_never_lowers_the_normal_slice(self):
+        plan = plan_slices(9769, 7, 1, 15, details_overdue=100)
+        self.assertEqual(plan.details, 59)
+
+    def test_the_catch_up_is_still_capped(self):
+        plan = plan_slices(9769, 7, 1, 15, details_overdue=100_000)
+        self.assertEqual(plan.details, 281)   # floor(900 / 3.2)
+        plan = plan_slices(9769, 7, 1, 15, max_requests=300,
+                           details_overdue=100_000)
+        self.assertEqual(plan.details, 281)
+        plan = plan_slices(9769, 7, 1, 15, max_requests=100,
+                           details_overdue=100_000)
+        self.assertEqual(plan.details, 100)
+
+    def test_an_override_ignores_the_catch_up(self):
+        plan = plan_slices(9769, 7, 1, 15, None, 40, None,
+                           details_overdue=3487)
+        self.assertEqual(plan.details, 40)
+
+    def test_details_switched_off_stay_off_with_overdue_games(self):
+        plan = plan_slices(9769, 0, 1, 15, details_overdue=3487)
+        self.assertEqual(plan.details, 0)
+        self.assertIsNone(plan.details_cycle_days)
+
+    def test_the_cycle_follows_the_normal_slice_during_a_catch_up(self):
+        # A boost is temporary: it must not hide a real slip, nor report
+        # a shorter cycle than the steady pace gives.
+        normal = plan_slices(9769, 7, 1, 15)
+        boosted = plan_slices(9769, 7, 1, 15, details_overdue=3487)
+        self.assertEqual(boosted.details_cycle_days,
+                         normal.details_cycle_days)
+        slipping = plan_slices(100_000, 7, 1, 15, details_overdue=50_000)
+        self.assertRegex(lag_warnings(slipping, 7, 1)[0],
+                         r"Store details refresh every 14\.8 days")
+
+    def test_the_plan_says_when_it_is_catching_up(self):
+        self.assertEqual(
+            plan_slices(9769, 7, 1, 15, details_overdue=3487).details_catch_up,
+            87,   # 146 - 59
+        )
+        self.assertEqual(plan_slices(9769, 7, 1, 15).details_catch_up, 0)
+
     def test_an_empty_catalog_asks_for_nothing(self):
         plan = plan_slices(0, 7, 1, 15)
-        self.assertEqual(tuple(plan), (0, 0, None, None, 0))
+        self.assertEqual(tuple(plan), (0, 0, None, None, 0, 0))
         self.assertEqual(lag_warnings(plan, 7, 1), [])
 
 

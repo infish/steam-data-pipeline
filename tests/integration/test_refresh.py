@@ -45,6 +45,28 @@ class RefreshIntegrationTests(IntegrationTestCase):
             )
         ]
 
+    @patch.dict(os.environ, {**DERIVED, "DETAILS_REFRESH_DAYS": "7"})
+    @patch.object(jobs.refresh, "CATCH_UP_RUNS", 1)
+    def test_overdue_details_are_caught_up_then_the_normal_slice_returns(
+        self
+    ):
+        self.run_job("catalog_daily", now_fn=at(1))
+        summaries = {"steam_review_summary:570": review_summary(800, 200)}
+
+        # 4 games every 7 days is 1 a run, but none has details yet: with
+        # the backlog spread over 1 run, the first run fetches all 4.
+        first = self.run_job("refresh_hourly", summaries, now_fn=at(1, 18))
+        self.assertEqual(len(self.requests(first, "store_appdetails")), 4)
+        self.assertEqual(self.count("game_details"), 4)
+
+        # Nothing overdue any more: back to 1 a run.
+        second = self.run_job("refresh_hourly", summaries, now_fn=at(1, 19))
+        self.assertEqual(len(self.requests(second, "store_appdetails")), 1)
+
+        # 8 days later all 4 are overdue again.
+        late = self.run_job("refresh_hourly", summaries, now_fn=at(9, 19))
+        self.assertEqual(len(self.requests(late, "store_appdetails")), 4)
+
     @patch.dict(os.environ, DERIVED)
     def test_slices_follow_the_catalog_size_and_refresh_days(self):
         self.run_job("catalog_daily", now_fn=at(1))

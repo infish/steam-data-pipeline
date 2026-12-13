@@ -63,3 +63,28 @@ summaries (about 8 minutes), so it stays well inside the budget.
   shorter.
 - Upgrading: remove `REFRESH_MAX_REQUESTS` from the TrueNAS YAML, or it
   keeps capping each API.
+
+## Addendum (v1.5.3): catching up overdue Store details
+
+The normal details slice is exactly the pace that keeps the cycle, so it
+has no headroom: once games fall behind (after an outage, or the 11-day
+cycle before v1.5.1) they stay behind for a whole cycle. On 2026-12-13
+3,487 of 9,769 games were older than 7 days and the `details_refresh_cycle`
+check failed, with each run fetching 59.
+
+Now each run counts the overdue games (no details, or details older than
+`DETAILS_REFRESH_DAYS`) and fetches
+`max(normal slice, ceil(overdue / 24))`, still capped by the time budget
+and `REFRESH_MAX_REQUESTS`. A backlog is spread over about a day: 146 a run
+for that backlog (about 8 minutes), shrinking every hour, and back to 59
+once caught up. The run log says "Store details catching up: N overdue"
+while it lasts.
+
+- Store pacing is unchanged (one request per 2.1 s), so the Store limit
+  of 150 per 5 minutes still holds (`docs/request_budget.md`); a run just
+  takes longer. Review summaries, on their own thread, are not affected.
+- `STORE_DETAILS_PER_RUN` still wins (no catch-up), and 0 days still means
+  off.
+- The projected cycle and its warning use the normal slice, so a
+  temporary catch-up neither hides a real slip nor shortens the cycle
+  shown.
