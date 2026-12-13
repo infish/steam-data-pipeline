@@ -17,7 +17,11 @@ import json
 import statistics
 from datetime import timedelta
 
-from config import get_details_refresh_days, get_steamspy_page_interval_days
+from config import (
+    get_details_refresh_days,
+    get_steamspy_page_interval_days,
+    get_steamspy_pages,
+)
 from ingest.raw_store import read_payload
 from jobs.timing import no_step
 
@@ -112,6 +116,14 @@ STALENESS_WARN_PERCENT = 95
 # game, so one game whose Store request keeps failing does not warn alone.
 REFRESH_CYCLE_LATE_PERCENT = 1
 REFRESH_CYCLE_FAIL_FACTOR = 1.5
+
+# Games in the latest SteamSpy download (one snapshot run): below this share
+# of the median of the up to 4 runs before it is a warn. No fail level: the
+# pipeline cannot make SteamSpy answer with whole pages, the same reason as
+# for the frozen check. Fewer than 3 earlier runs give no baseline.
+STEAMSPY_SIZE_WARN_PERCENT = 80
+STEAMSPY_SIZE_HISTORY_RUNS = 4
+STEAMSPY_SIZE_MIN_HISTORY = 3
 
 # Share of the last 24 hours' responses that repeated the previous body.
 # Sources not listed are recorded for information: repeats are normal for
@@ -575,6 +587,72 @@ def staleness_checks(cursor, now, job_name=None):
     return results + duplicate_rate_checks(cursor, now, job_name)
 
 
+def evaluate_steamspy_size(latest, previous_counts, requested):
+    """Judge the latest SteamSpy download against the runs before it.
+
+    previous_counts: games per earlier snapshot run (up to 4). None when
+    fewer than STEAMSPY_SIZE_MIN_HISTORY give no baseline.
+    """
+    if len(previous_counts) < STEAMSPY_SIZE_MIN_HISTORY:
+        return None
+
+    median = statistics.median(previous_counts)
+    percent = round(latest / median * 100) if median else 100
+    status = (
+        "warn" if latest < median * STEAMSPY_SIZE_WARN_PERCENT / 100
+        else "pass"
+    )
+
+    return result(
+        "steamspy_snapshot_size", "game_metric_snapshots", status,
+        f"{latest:,} games ({percent}% of the"
+        f" {len(previous_counts)}-week median)",
+        f"warn below {STEAMSPY_SIZE_WARN_PERCENT}% of the median of the"
+        f" previous {STEAMSPY_SIZE_HISTORY_RUNS} downloads",
+        f"{latest:,} of {requested:,} requested; median of the previous"
+        f" {len(previous_counts)}: {median:,.0f}",
+        "catalog_daily"
+    )
+
+
+def steamspy_size_checks(cursor, now, job_name=None):
+    """Whether SteamSpy's weekly download is shrinking.
+
+    Since 2026-11-14 some SteamSpy pages come back short, and the download
+    fell from about 3,400 to about 2,260 games (docs/sources.md).
+    """
+    if not runs_after("catalog_daily", job_name):
+        return []
+
+    # Imported here: jobs.catalog imports jobs.base, which imports this
+    # module.
+    from jobs.catalog import STEAMSPY_PAGE_SIZE
+
+    # The same runs as staleness_checks: successful catalog runs that
+    # loaded SteamSpy snapshots (most daily runs load none).
+    cursor.execute(
+        f"""
+        SELECT snapshots.run_id, COUNT(*)
+        FROM game_metric_snapshots AS snapshots
+        JOIN pipeline_runs AS runs ON runs.run_id = snapshots.run_id
+        WHERE runs.status = 'SUCCESS'
+          AND runs.job_name IN ('catalog_daily', 'daily_legacy')
+        GROUP BY snapshots.run_id
+        ORDER BY snapshots.run_id DESC
+        LIMIT {STEAMSPY_SIZE_HISTORY_RUNS + 1}
+        """
+    )
+    counts = [int(row[1]) for row in cursor.fetchall()]
+
+    if not counts:
+        return []
+
+    checked = evaluate_steamspy_size(
+        counts[0], counts[1:], get_steamspy_pages() * STEAMSPY_PAGE_SIZE
+    )
+    return [checked] if checked else []
+
+
 def evaluate_refresh_cycle(catalog_with_details, older_than_target,
                            older_than_limit, oldest_days, target_days):
     """Judge how many games' Store details are older than their cycle."""
@@ -812,6 +890,7 @@ def run_quality_checks(connection, now, job_name=None, step=no_step):
 
         with step("staleness"):
             results += staleness_checks(cursor, now, job_name)
+            results += steamspy_size_checks(cursor, now, job_name)
             results += refresh_cycle_checks(cursor, now, job_name)
 
         with step("schema_drift"):

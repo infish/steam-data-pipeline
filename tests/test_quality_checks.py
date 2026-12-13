@@ -18,12 +18,14 @@ from quality.checks import (
     evaluate_freshness,
     evaluate_refresh_cycle,
     evaluate_staleness,
+    evaluate_steamspy_size,
     evaluate_volume,
     missing_paths,
     refresh_cycle_checks,
     reported_by,
     result,
     runs_after,
+    steamspy_size_checks,
 )
 
 
@@ -215,6 +217,78 @@ class RefreshCycleTests(unittest.TestCase):
         self.assertEqual(
             refresh_cycle_checks(cursor, NOW, "refresh_hourly"), []
         )
+
+
+class SteamSpySizeTests(unittest.TestCase):
+    def cursor(self, rows):
+        cursor = MagicMock()
+        cursor.fetchall.return_value = rows
+        return cursor
+
+    def test_a_drop_of_more_than_twenty_percent_warns(self):
+        r = evaluate_steamspy_size(2260, [3400, 3350, 3420, 2270], 5000)
+        self.assertEqual(r["status"], "warn")        # median 3375, 67%
+        self.assertIn("2,260 of 5,000 requested", r["details"])
+        self.assertEqual(r["check_name"], "steamspy_snapshot_size")
+        self.assertEqual(r["target"], "game_metric_snapshots")
+        self.assertEqual(r["job"], "catalog_daily")
+        self.assertEqual(
+            r["observed_value"], "2,260 games (67% of the 4-week median)"
+        )
+
+    def test_a_steady_download_passes(self):
+        r = evaluate_steamspy_size(3380, [3400, 3350, 3420], 5000)
+        self.assertEqual(r["status"], "pass")
+
+    def test_exactly_eighty_percent_passes(self):
+        r = evaluate_steamspy_size(2700, [3375, 3375, 3375], 5000)
+        self.assertEqual(r["status"], "pass")
+
+    def test_too_little_history_is_not_judged(self):
+        self.assertIsNone(evaluate_steamspy_size(2260, [3400, 3350], 5000))
+
+    def test_counts_the_last_five_snapshot_runs(self):
+        # Newest run first, as the query orders them.
+        cursor = self.cursor(
+            [(55, 2260), (48, 2270), (41, 3420), (34, 3350), (27, 3400)]
+        )
+
+        with patch.dict(os.environ, {"STEAMSPY_PAGES": "5"}):
+            (row,) = steamspy_size_checks(cursor, NOW, "catalog_daily")
+
+        self.assertEqual(row["status"], "warn")
+        self.assertIn("2,260 of 5,000 requested", row["details"])
+        self.assertIn("LIMIT 5", cursor.execute.call_args[0][0])
+
+    def test_requested_follows_the_page_setting(self):
+        cursor = self.cursor(
+            [(55, 2900), (48, 3000), (41, 3000), (34, 3000)]
+        )
+
+        with patch.dict(os.environ, {"STEAMSPY_PAGES": "3"}):
+            (row,) = steamspy_size_checks(cursor, NOW, "catalog_daily")
+
+        self.assertEqual(row["status"], "pass")
+        self.assertIn("2,900 of 3,000 requested", row["details"])
+
+    def test_fewer_than_three_earlier_runs_stores_no_result(self):
+        cursor = self.cursor([(55, 2260), (48, 3400), (41, 3350)])
+
+        self.assertEqual(
+            steamspy_size_checks(cursor, NOW, "catalog_daily"), []
+        )
+
+    def test_runs_only_after_the_catalog_job(self):
+        cursor = self.cursor(
+            [(55, 2260), (48, 3400), (41, 3350), (34, 3420)]
+        )
+
+        self.assertEqual(
+            steamspy_size_checks(cursor, NOW, "refresh_hourly"), []
+        )
+        cursor.execute.assert_not_called()
+        # Reprocessing and tests (no job) run every check.
+        self.assertEqual(len(steamspy_size_checks(cursor, NOW)), 1)
 
 
 class SchemaDriftTests(unittest.TestCase):

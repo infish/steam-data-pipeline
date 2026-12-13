@@ -84,6 +84,17 @@ duplicate rate.
   that, so since v1.2.0 the check no longer has a `fail` level, which used
   to add a warning to every catalog run. The dashboard labels SteamSpy
   figures as frozen while the latest result is not `pass`.
+- **SteamSpy download size** (`steamspy_snapshot_size`,
+  `game_metric_snapshots`, after `catalog_daily`): how many games the
+  latest SteamSpy download loaded, against the median of the up to 4
+  downloads before it. Below 80% of that median is a `warn`; the observed
+  value reads "2,260 games (67% of the 4-week median)", and `details` adds
+  how many of the requested games (`STEAMSPY_PAGES` × 1,000) came back.
+  Short pages already warn one by one in the run; this check catches the
+  download shrinking over the weeks (about 3,400 to about 2,260 games in
+  late 2026, [sources.md](sources.md#steamspy-catalog-page)). There is no
+  `fail` level, because the pipeline cannot make SteamSpy send whole pages,
+  and no result is stored with fewer than 3 earlier downloads.
 - **Raw duplicate rate** (per source): the share of the last 24 hours'
   successful responses that repeated the previous body byte for byte
   (`raw_api_responses.is_duplicate_of`). Above 50% is a `warn` for
