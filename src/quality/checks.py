@@ -17,7 +17,7 @@ import json
 import statistics
 from datetime import timedelta
 
-from config import get_steamspy_page_interval_days
+from config import get_details_refresh_days, get_steamspy_page_interval_days
 from ingest.raw_store import read_payload
 from jobs.timing import no_step
 
@@ -105,6 +105,13 @@ SNAPSHOT_FIELDS = (
 # pipeline cannot fix, so the check no longer fails runs; it reports since
 # when SteamSpy has been frozen and notices when its values change again.
 STALENESS_WARN_PERCENT = 95
+
+# Store details older than DETAILS_REFRESH_DAYS: more than this share of the
+# games with details is a warn; more than this share older than
+# REFRESH_CYCLE_FAIL_FACTOR cycles is a fail. A share, not the single oldest
+# game, so one game whose Store request keeps failing does not warn alone.
+REFRESH_CYCLE_LATE_PERCENT = 1
+REFRESH_CYCLE_FAIL_FACTOR = 1.5
 
 # Share of the last 24 hours' responses that repeated the previous body.
 # Sources not listed are recorded for information: repeats are normal for
@@ -568,6 +575,72 @@ def staleness_checks(cursor, now, job_name=None):
     return results + duplicate_rate_checks(cursor, now, job_name)
 
 
+def evaluate_refresh_cycle(catalog_with_details, older_than_target,
+                           older_than_limit, oldest_days, target_days):
+    """Judge how many games' Store details are older than their cycle."""
+    limit_days = target_days * REFRESH_CYCLE_FAIL_FACTOR
+    allowed = catalog_with_details * REFRESH_CYCLE_LATE_PERCENT / 100
+    percent = round(older_than_target / catalog_with_details * 100, 2)
+
+    if older_than_limit > allowed:
+        status = "fail"
+    elif older_than_target > allowed:
+        status = "warn"
+    else:
+        status = "pass"
+
+    return result(
+        "details_refresh_cycle", "game_details", status,
+        f"{older_than_target:,} of {catalog_with_details:,} games"
+        f" ({percent:g}%) older than {target_days:g} days",
+        f"warn above {REFRESH_CYCLE_LATE_PERCENT}% older than"
+        f" {target_days:g} days, fail above {REFRESH_CYCLE_LATE_PERCENT}%"
+        f" older than {limit_days:g} days",
+        f"oldest {oldest_days:.1f} days; {older_than_limit:,} older than"
+        f" {limit_days:g} days",
+        "refresh_hourly"
+    )
+
+
+def refresh_cycle_checks(cursor, now, job_name=None):
+    """Whether refresh_hourly keeps Store details within their cycle.
+
+    Nothing is judged when the details refresh is off
+    (DETAILS_REFRESH_DAYS=0) or no game has details yet.
+    """
+    if not runs_after("refresh_hourly", job_name):
+        return []
+
+    target_days = get_details_refresh_days()
+
+    if not target_days:
+        return []
+
+    cursor.execute(
+        """
+        SELECT COUNT(*),
+               SUM(details.details_fetched_at < %s),
+               SUM(details.details_fetched_at < %s),
+               MIN(details.details_fetched_at)
+        FROM games
+        JOIN game_details AS details ON details.appid = games.appid
+        """,
+        (
+            now - timedelta(days=target_days),
+            now - timedelta(days=target_days * REFRESH_CYCLE_FAIL_FACTOR),
+        )
+    )
+    total, late, very_late, oldest = cursor.fetchall()[0]
+
+    if not total:
+        return []
+
+    return [evaluate_refresh_cycle(
+        int(total), int(late or 0), int(very_late or 0),
+        (now - oldest).total_seconds() / 86400, target_days
+    )]
+
+
 def duplicate_rate_checks(cursor, now, job_name=None):
     results = []
     cursor.execute(
@@ -739,6 +812,7 @@ def run_quality_checks(connection, now, job_name=None, step=no_step):
 
         with step("staleness"):
             results += staleness_checks(cursor, now, job_name)
+            results += refresh_cycle_checks(cursor, now, job_name)
 
         with step("schema_drift"):
             results += schema_drift_checks(connection, cursor, job_name)

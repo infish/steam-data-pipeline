@@ -91,6 +91,31 @@ duplicate rate.
   repeat means a frozen feed. For other sources repeats are normal (prices
   and the daily leaderboard change rarely), so the rate is stored as
   information with status `pass`.
+- **Store details refresh cycle** (`game_details`, after `refresh_hourly`):
+  see [Refresh cycle](#refresh-cycle).
+
+## Refresh cycle
+
+`details_refresh_cycle` checks the outcome of `refresh_hourly`'s Store
+details slice (ADR 7): it counts the games with Store details whose
+`details_fetched_at` is older than `DETAILS_REFRESH_DAYS` (7 days).
+
+| Status | When |
+| --- | --- |
+| `pass` | at most 1% of those games are older than the cycle |
+| `warn` | more than 1% are older than the cycle |
+| `fail` | more than 1% are older than 1.5 cycles (10.5 days) |
+
+The observed value reads "3,000 of 9,769 games (30.71%) older than 7
+days", and `details` gives the oldest game's age and how many are past 1.5
+cycles. The check judges a share of the catalog, not the single oldest
+game, so one game whose Store request keeps failing does not warn on its
+own. It stores no result when the details refresh is off
+(`DETAILS_REFRESH_DAYS=0`) or no game has details yet (a fresh install).
+
+The run itself already warns when the plan can't meet the cycle (the lag
+warning, ADR 7). This check watches what actually happened, so it also
+catches slips the plan can't see, such as runs that fail or stop early.
 
 ## Schema drift
 

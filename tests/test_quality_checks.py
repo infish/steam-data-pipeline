@@ -4,7 +4,7 @@ import re
 import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from marts.tests import MART_TESTS
 from jobs.registry import JOBS
@@ -16,9 +16,11 @@ from quality.checks import (
     SOURCE_JOBS,
     VOLUME_TABLES,
     evaluate_freshness,
+    evaluate_refresh_cycle,
     evaluate_staleness,
     evaluate_volume,
     missing_paths,
+    refresh_cycle_checks,
     reported_by,
     result,
     runs_after,
@@ -142,6 +144,76 @@ class StalenessTests(unittest.TestCase):
         self.assertIn(
             "changing again after being frozen since 2026-09-01",
             back["details"]
+        )
+
+
+class RefreshCycleTests(unittest.TestCase):
+    def cursor(self, row):
+        cursor = MagicMock()
+        cursor.fetchall.return_value = [row]
+        return cursor
+
+    def test_within_the_cycle_passes(self):
+        r = evaluate_refresh_cycle(9769, 50, 0, 7.1, 7)      # 0.5% late
+        self.assertEqual(r["status"], "pass")
+        self.assertEqual(r["check_name"], "details_refresh_cycle")
+        self.assertEqual(r["target"], "game_details")
+        self.assertEqual(r["job"], "refresh_hourly")
+        self.assertEqual(
+            r["observed_value"], "50 of 9,769 games (0.51%) older than 7 days"
+        )
+
+    def test_more_than_one_percent_late_warns(self):
+        r = evaluate_refresh_cycle(9769, 3000, 0, 9.8, 7)
+        self.assertEqual(r["status"], "warn")
+        self.assertIn("oldest 9.8 days", r["details"])
+
+    def test_more_than_one_percent_past_one_and_a_half_cycles_fails(self):
+        r = evaluate_refresh_cycle(9769, 4000, 500, 11.2, 7)
+        self.assertEqual(r["status"], "fail")
+        self.assertIn("500 older than 10.5 days", r["details"])
+
+    def test_one_stuck_game_does_not_warn(self):
+        self.assertEqual(
+            evaluate_refresh_cycle(9769, 1, 1, 40, 7)["status"], "pass"
+        )
+
+    def test_counts_games_against_the_cycle_from_one_query(self):
+        oldest = NOW - timedelta(days=9, hours=19, minutes=12)
+        cursor = self.cursor((9769, 3000, 0, oldest))
+
+        (row,) = refresh_cycle_checks(cursor, NOW, "refresh_hourly")
+
+        self.assertEqual(row["status"], "warn")
+        self.assertIn("oldest 9.8 days", row["details"])
+        params = cursor.execute.call_args[0][1]
+        self.assertEqual(
+            params, (NOW - timedelta(days=7), NOW - timedelta(days=10.5))
+        )
+
+    def test_switched_off_refresh_is_not_judged(self):
+        cursor = self.cursor((9769, 3000, 0, NOW - timedelta(days=30)))
+
+        with patch.dict(os.environ, {"DETAILS_REFRESH_DAYS": "0"}):
+            self.assertEqual(refresh_cycle_checks(cursor, NOW), [])
+
+        cursor.execute.assert_not_called()
+
+    def test_runs_only_after_the_refresh_job(self):
+        cursor = self.cursor((9769, 3000, 0, NOW - timedelta(days=30)))
+
+        self.assertEqual(
+            refresh_cycle_checks(cursor, NOW, "players_hourly"), []
+        )
+        cursor.execute.assert_not_called()
+        # Reprocessing and tests (no job) run every check.
+        self.assertEqual(len(refresh_cycle_checks(cursor, NOW)), 1)
+
+    def test_no_details_yet_stores_no_result(self):
+        cursor = self.cursor((0, None, None, None))
+
+        self.assertEqual(
+            refresh_cycle_checks(cursor, NOW, "refresh_hourly"), []
         )
 
 
