@@ -2,7 +2,14 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
-## Unreleased
+## v1.5.2 — 2026-12-13
+
+### Fixed
+
+- Game detail: the Top-100 rank chart's axis shows whole ranks only. A game
+  ranked #1 every day used to print "0, 0, 0, 1" on the axis, and ranks 1
+  and 2 printed "1, 1, 1, 2, 2, 2". The axis now runs from half a rank
+  above the best rank to half a rank below the worst, #1 at the top.
 
 ### Documentation
 
