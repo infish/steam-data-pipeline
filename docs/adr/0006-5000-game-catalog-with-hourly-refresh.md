@@ -1,6 +1,7 @@
 # 6. A 5,000-game catalog refreshed in hourly slices
 
-Status: accepted (2026-10-17), implemented in v1.2.0.
+Status: accepted (2026-10-17), implemented in v1.2.0. Superseded in part
+by ADR 7 (the shared `REFRESH_MAX_REQUESTS` ceiling).
 
 ## Context
 

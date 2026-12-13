@@ -2,6 +2,37 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## v1.5.1 — 2026-12-13
+
+At 9,769 catalog games the hourly refresh fell behind: one shared cap of
+300 requests cut Store details to about 37 games a run, an 11-day cycle
+instead of 7 (ADR 7).
+
+**Upgrade:** remove `REFRESH_MAX_REQUESTS` from the TrueNAS YAML, in both
+the scheduler and the pipeline service. Left in, it still works, but now
+caps each API's slice on its own and can keep a cycle from catching up.
+
+### Changed
+
+- `refresh_hourly` gives Store details and review summaries each their own
+  slice, worked out from a run-time budget (`REFRESH_BUDGET_MINUTES`,
+  default 15, allowed 1 to 18) and that API's pace. Store details keep a
+  7-day cycle up to about 47,000 games, daily reviews up to 18,000.
+- `REFRESH_MAX_REQUESTS` is now optional and unset by default. When set,
+  it caps each API separately (1 to 1000).
+
+### Added
+
+- A run warning when the planned slices can't keep a refresh cycle on
+  target, with the projected days.
+- **Refresh cycle** check (`details_refresh_cycle`): warns when more than
+  1% of the catalog's Store details are older than `DETAILS_REFRESH_DAYS`,
+  and fails past one and a half cycles. A single game whose request keeps
+  failing doesn't trip it.
+- **SteamSpy download size** check (`steamspy_snapshot_size`): warns when
+  the weekly SteamSpy snapshot falls below 80% of the median of the
+  previous four (it fell from about 3,400 games to 2,260 in late 2026).
+
 ## v1.5.0 — 2026-11-29
 
 ### Added

@@ -17,7 +17,11 @@ import json
 import statistics
 from datetime import timedelta
 
-from config import get_steamspy_page_interval_days
+from config import (
+    get_details_refresh_days,
+    get_steamspy_page_interval_days,
+    get_steamspy_pages,
+)
 from ingest.raw_store import read_payload
 from jobs.timing import no_step
 
@@ -105,6 +109,21 @@ SNAPSHOT_FIELDS = (
 # pipeline cannot fix, so the check no longer fails runs; it reports since
 # when SteamSpy has been frozen and notices when its values change again.
 STALENESS_WARN_PERCENT = 95
+
+# Store details older than DETAILS_REFRESH_DAYS: more than this share of the
+# games with details is a warn; more than this share older than
+# REFRESH_CYCLE_FAIL_FACTOR cycles is a fail. A share, not the single oldest
+# game, so one game whose Store request keeps failing does not warn alone.
+REFRESH_CYCLE_LATE_PERCENT = 1
+REFRESH_CYCLE_FAIL_FACTOR = 1.5
+
+# Games in the latest SteamSpy download (one snapshot run): below this share
+# of the median of the up to 4 runs before it is a warn. No fail level: the
+# pipeline cannot make SteamSpy answer with whole pages, the same reason as
+# for the frozen check. Fewer than 3 earlier runs give no baseline.
+STEAMSPY_SIZE_WARN_PERCENT = 80
+STEAMSPY_SIZE_HISTORY_RUNS = 4
+STEAMSPY_SIZE_MIN_HISTORY = 3
 
 # Share of the last 24 hours' responses that repeated the previous body.
 # Sources not listed are recorded for information: repeats are normal for
@@ -568,6 +587,138 @@ def staleness_checks(cursor, now, job_name=None):
     return results + duplicate_rate_checks(cursor, now, job_name)
 
 
+def evaluate_steamspy_size(latest, previous_counts, requested):
+    """Judge the latest SteamSpy download against the runs before it.
+
+    previous_counts: games per earlier snapshot run (up to 4). None when
+    fewer than STEAMSPY_SIZE_MIN_HISTORY give no baseline.
+    """
+    if len(previous_counts) < STEAMSPY_SIZE_MIN_HISTORY:
+        return None
+
+    median = statistics.median(previous_counts)
+    percent = round(latest / median * 100) if median else 100
+    status = (
+        "warn" if latest < median * STEAMSPY_SIZE_WARN_PERCENT / 100
+        else "pass"
+    )
+
+    return result(
+        "steamspy_snapshot_size", "game_metric_snapshots", status,
+        f"{latest:,} games ({percent}% of the"
+        f" {len(previous_counts)}-week median)",
+        f"warn below {STEAMSPY_SIZE_WARN_PERCENT}% of the median of the"
+        f" previous {STEAMSPY_SIZE_HISTORY_RUNS} downloads",
+        f"{latest:,} of {requested:,} requested; median of the previous"
+        f" {len(previous_counts)}: {median:,.0f}",
+        "catalog_daily"
+    )
+
+
+def steamspy_size_checks(cursor, now, job_name=None):
+    """Whether SteamSpy's weekly download is shrinking.
+
+    Since 2026-11-14 some SteamSpy pages come back short, and the download
+    fell from about 3,400 to about 2,260 games (docs/sources.md).
+    """
+    if not runs_after("catalog_daily", job_name):
+        return []
+
+    # Imported here: jobs.catalog imports jobs.base, which imports this
+    # module.
+    from jobs.catalog import STEAMSPY_PAGE_SIZE
+
+    # The same runs as staleness_checks: successful catalog runs that
+    # loaded SteamSpy snapshots (most daily runs load none).
+    cursor.execute(
+        f"""
+        SELECT snapshots.run_id, COUNT(*)
+        FROM game_metric_snapshots AS snapshots
+        JOIN pipeline_runs AS runs ON runs.run_id = snapshots.run_id
+        WHERE runs.status = 'SUCCESS'
+          AND runs.job_name IN ('catalog_daily', 'daily_legacy')
+        GROUP BY snapshots.run_id
+        ORDER BY snapshots.run_id DESC
+        LIMIT {STEAMSPY_SIZE_HISTORY_RUNS + 1}
+        """
+    )
+    counts = [int(row[1]) for row in cursor.fetchall()]
+
+    if not counts:
+        return []
+
+    checked = evaluate_steamspy_size(
+        counts[0], counts[1:], get_steamspy_pages() * STEAMSPY_PAGE_SIZE
+    )
+    return [checked] if checked else []
+
+
+def evaluate_refresh_cycle(catalog_with_details, older_than_target,
+                           older_than_limit, oldest_days, target_days):
+    """Judge how many games' Store details are older than their cycle."""
+    limit_days = target_days * REFRESH_CYCLE_FAIL_FACTOR
+    allowed = catalog_with_details * REFRESH_CYCLE_LATE_PERCENT / 100
+    percent = round(older_than_target / catalog_with_details * 100, 2)
+
+    if older_than_limit > allowed:
+        status = "fail"
+    elif older_than_target > allowed:
+        status = "warn"
+    else:
+        status = "pass"
+
+    return result(
+        "details_refresh_cycle", "game_details", status,
+        f"{older_than_target:,} of {catalog_with_details:,} games"
+        f" ({percent:g}%) older than {target_days:g} days",
+        f"warn above {REFRESH_CYCLE_LATE_PERCENT}% older than"
+        f" {target_days:g} days, fail above {REFRESH_CYCLE_LATE_PERCENT}%"
+        f" older than {limit_days:g} days",
+        f"oldest {oldest_days:.1f} days; {older_than_limit:,} older than"
+        f" {limit_days:g} days",
+        "refresh_hourly"
+    )
+
+
+def refresh_cycle_checks(cursor, now, job_name=None):
+    """Whether refresh_hourly keeps Store details within their cycle.
+
+    Nothing is judged when the details refresh is off
+    (DETAILS_REFRESH_DAYS=0) or no game has details yet.
+    """
+    if not runs_after("refresh_hourly", job_name):
+        return []
+
+    target_days = get_details_refresh_days()
+
+    if not target_days:
+        return []
+
+    cursor.execute(
+        """
+        SELECT COUNT(*),
+               SUM(details.details_fetched_at < %s),
+               SUM(details.details_fetched_at < %s),
+               MIN(details.details_fetched_at)
+        FROM games
+        JOIN game_details AS details ON details.appid = games.appid
+        """,
+        (
+            now - timedelta(days=target_days),
+            now - timedelta(days=target_days * REFRESH_CYCLE_FAIL_FACTOR),
+        )
+    )
+    total, late, very_late, oldest = cursor.fetchall()[0]
+
+    if not total:
+        return []
+
+    return [evaluate_refresh_cycle(
+        int(total), int(late or 0), int(very_late or 0),
+        (now - oldest).total_seconds() / 86400, target_days
+    )]
+
+
 def duplicate_rate_checks(cursor, now, job_name=None):
     results = []
     cursor.execute(
@@ -739,6 +890,8 @@ def run_quality_checks(connection, now, job_name=None, step=no_step):
 
         with step("staleness"):
             results += staleness_checks(cursor, now, job_name)
+            results += steamspy_size_checks(cursor, now, job_name)
+            results += refresh_cycle_checks(cursor, now, job_name)
 
         with step("schema_drift"):
             results += schema_drift_checks(connection, cursor, job_name)

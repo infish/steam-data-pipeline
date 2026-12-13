@@ -171,18 +171,37 @@ def get_quiet_reviews_refresh_days():
     return get_refresh_days("QUIET_REVIEWS_REFRESH_DAYS", "3")
 
 
-def get_refresh_max_requests():
-    """Ceiling on Store requests per refresh run (300 is about 10.5 min)."""
-    raw_value = get_env("REFRESH_MAX_REQUESTS", "300")
+def get_refresh_budget_minutes():
+    """Minutes each API may spend per hourly refresh run (ADR 7).
+
+    Store details and review summaries run on separate threads against
+    separate APIs, so each gets this budget; it stays below the job's
+    20-minute time limit.
+    """
+    raw_value = get_env("REFRESH_BUDGET_MINUTES", "15")
 
     try:
-        value = int(raw_value)
+        value = float(raw_value)
     except ValueError as error:
         raise ValueError(
-            "REFRESH_MAX_REQUESTS must be a whole number"
+            "REFRESH_BUDGET_MINUTES must be a number of minutes"
         ) from error
 
-    if not 1 <= value <= 1000:
+    if not 1 <= value <= 18:
+        raise ValueError("REFRESH_BUDGET_MINUTES must be between 1 and 18")
+
+    return value
+
+
+def get_refresh_max_requests():
+    """Optional cap on each API's requests per refresh run, or None.
+
+    Normally unset: the time budget sets each slice (ADR 7). When set it
+    caps Store details and review summaries separately.
+    """
+    value = optional_count("REFRESH_MAX_REQUESTS", 1000)
+
+    if value == 0:
         raise ValueError("REFRESH_MAX_REQUESTS must be between 1 and 1000")
 
     return value

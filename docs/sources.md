@@ -115,6 +115,11 @@ v1.5.0 a short page is a run warning and a failed page gets one more try;
 the pipeline still treats SteamSpy as a reference and fetches it weekly
 until the change proves lasting.
 
+**Shrinking (checked 2026-12-13).** The weekly download then fell from about
+3,400 games to about 2,260 of the 5,000 requested. Since v1.5.1 the
+`steamspy_snapshot_size` check (observability.md) warns when a download
+holds less than 80% of the median of the 4 before it.
+
 Fixture: `steamspy_all/page0_tracked.json` (the three tracked apps out of the
 1,000 rows). All three were on page 0 at recording time.
 
