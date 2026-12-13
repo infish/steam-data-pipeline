@@ -1,0 +1,65 @@
+# 7. A time budget per API for the hourly refresh
+
+Status: accepted (2026-12-13), implemented in v1.5.1. Replaces the shared
+`REFRESH_MAX_REQUESTS` ceiling of ADR 6.
+
+## Context
+
+ADR 6 sized each `refresh_hourly` slice from the catalog size, within one
+ceiling, `REFRESH_MAX_REQUESTS` (300), shared by Store details and review
+summaries. Above it, both slices shrank in proportion.
+
+The two slices are not competing for anything. Since v1.2.4 they run on
+separate threads, against separate APIs (the Store and the Web API's
+`GetAppReviews`), each with its own pacer and its own rate limit. A shared
+count only made sense when they ran one after the other.
+
+The catalog has also grown well past ADR 6's 5,000 games, because SteamSpy
+swaps hundreds of games in every week and old ones stay. At 9,769 games a
+run wanted 59 details and 408 summaries, 467 requests. The ceiling cut that
+to 300, and details fell to 37 a run: every game's Store details were
+refreshed about every 11 days instead of every 7. Nothing in the run said
+so.
+
+## Decision
+
+- **Each API gets its own ceiling**, worked out from a run-time budget,
+  `REFRESH_BUDGET_MINUTES` (default 15, allowed 1 to 18, below the job's
+  20-minute limit), and that API's pace:
+  - Store details: 3.2 s per game (2.1 s Store pace, plus 1.1 s for a
+    possible SteamSpy tag request on the same thread), so at most 281;
+  - review summaries: 1.2 s per game, so at most 750.
+- Store details keep their priority by construction: review summaries are
+  on another thread and never take requests from them.
+- **`REFRESH_MAX_REQUESTS` becomes optional**, unset by default. When set
+  (1 to 1000) it caps each API's slice separately, so an old setup that
+  still says `300` keeps working.
+- The `STORE_DETAILS_PER_RUN` and `REVIEW_SUMMARIES_PER_RUN` overrides
+  still replace the derived counts, and are still capped.
+- **Every run warns when a ceiling makes a cycle slip** past
+  `DETAILS_REFRESH_DAYS` or `REVIEWS_REFRESH_DAYS`, with the projected
+  cycle, for example: "Store details refresh every 14.8 days, target 7:
+  100,000 games need 596 a run, the run allows 281". A refresh switched off
+  (0 days) never warns.
+
+## Capacity at the default budget
+
+| Refresh | Ceiling per run | Catalog that still meets the target |
+| --- | ---: | --- |
+| Store details, every 7 days | 281 | up to 47,208 games |
+| Review summaries, daily | 750 | up to 18,000 games |
+
+At 9,769 games a run asks for 59 details (about 3 minutes) and 408
+summaries (about 8 minutes), so it stays well inside the budget.
+
+## Consequences
+
+- At today's catalog the details cycle is back to 7 days, and the review
+  summaries stay daily.
+- Runs take longer as the catalog grows, up to the budget, instead of
+  quietly falling behind. Past the capacity above, the run says so.
+- The review summaries' projected cycle is an upper bound: quiet games and
+  tracked apps are asked less often by this job, so the real cycle is
+  shorter.
+- Upgrading: remove `REFRESH_MAX_REQUESTS` from the TrueNAS YAML, or it
+  keeps capping each API.

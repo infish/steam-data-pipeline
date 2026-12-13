@@ -641,7 +641,8 @@ Collection settings use these defaults:
 | `DETAILS_REFRESH_DAYS` | `7` | `refresh_hourly` refreshes every catalog game's Store details within this many days (fractions allowed; 0 switches it off) |
 | `REVIEWS_REFRESH_DAYS` | `1` | Same for Steam review summaries: `1` gives every game a daily review time series |
 | `QUIET_REVIEWS_REFRESH_DAYS` | `3` | Games whose last two review summaries had the same total are refreshed this often instead; `0` treats every game as active |
-| `REFRESH_MAX_REQUESTS` | `300` | Ceiling on Store requests per hourly refresh run (300 is about 10.5 minutes); both slices shrink in proportion above it |
+| `REFRESH_BUDGET_MINUTES` | `15` | Minutes of requests each API (Store details, review summaries) may use per hourly refresh run, 1–18; the run warns when this makes a cycle slip past its target (ADR 7) |
+| `REFRESH_MAX_REQUESTS` | empty | Optional cap on each API's requests per refresh run (1–1000), applied to details and reviews separately |
 | `STORE_DETAILS_PER_RUN` | empty | Optional fixed number of Store details per refresh run instead of the derived one (0–300) |
 | `TAG_REFRESH_DAYS` | `30` | Days before a refreshed game's SteamSpy tags are fetched again; 0 fetches them with every Store refresh |
 | `CATALOG_FROM_VALVE_CHARTS` | `true` | Games that appear in Valve's top-100 or most-played charts join the catalog; `false` skips them as before v1.2.0 |

@@ -6,6 +6,7 @@ from config import (
     get_catalog_from_valve_charts,
     get_details_refresh_days,
     get_quiet_reviews_refresh_days,
+    get_refresh_budget_minutes,
     get_refresh_max_requests,
     get_review_summaries_per_run,
     get_reviews_refresh_days,
@@ -26,7 +27,9 @@ class CatalogSettingsTests(unittest.TestCase):
             self.assertEqual(get_details_refresh_days(), 7)
             self.assertEqual(get_reviews_refresh_days(), 1)
             self.assertEqual(get_quiet_reviews_refresh_days(), 3)
-            self.assertEqual(get_refresh_max_requests(), 300)
+            # Each API's slice follows the time budget; no request cap.
+            self.assertEqual(get_refresh_budget_minutes(), 15)
+            self.assertIsNone(get_refresh_max_requests())
             # Per-run counts are derived unless overridden (ADR 6).
             self.assertIsNone(get_store_details_per_run())
             self.assertIsNone(get_review_summaries_per_run())
@@ -42,6 +45,13 @@ class CatalogSettingsTests(unittest.TestCase):
                                      "REVIEWS_REFRESH_DAYS": "0"}):
             self.assertEqual(get_details_refresh_days(), 0.5)
             self.assertEqual(get_reviews_refresh_days(), 0)
+
+    def test_refresh_settings_accept_their_range(self):
+        with patch.dict(os.environ, {"REFRESH_BUDGET_MINUTES": "7.5",
+                                     "REFRESH_MAX_REQUESTS": "300"}):
+            self.assertEqual(get_refresh_budget_minutes(), 7.5)
+            # An old TrueNAS YAML keeps working, now as a per-API cap.
+            self.assertEqual(get_refresh_max_requests(), 300)
 
     def test_valve_charts_can_be_switched_off(self):
         for value in ("false", "0", "no", "FALSE"):
@@ -60,6 +70,10 @@ class CatalogSettingsTests(unittest.TestCase):
             ("DETAILS_REFRESH_DAYS", "0.01"),
             ("REVIEWS_REFRESH_DAYS", "daily"),
             ("REFRESH_MAX_REQUESTS", "0"),
+            ("REFRESH_MAX_REQUESTS", "1001"),
+            ("REFRESH_BUDGET_MINUTES", "0"),
+            ("REFRESH_BUDGET_MINUTES", "19"),
+            ("REFRESH_BUDGET_MINUTES", "soon"),
             ("STEAMSPY_PAGES", "21"),
         ):
             getter = {
@@ -71,6 +85,7 @@ class CatalogSettingsTests(unittest.TestCase):
                 "DETAILS_REFRESH_DAYS": get_details_refresh_days,
                 "REVIEWS_REFRESH_DAYS": get_reviews_refresh_days,
                 "REFRESH_MAX_REQUESTS": get_refresh_max_requests,
+                "REFRESH_BUDGET_MINUTES": get_refresh_budget_minutes,
                 "STEAMSPY_PAGES": get_steamspy_pages,
             }[name]
 

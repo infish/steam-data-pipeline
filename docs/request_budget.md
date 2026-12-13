@@ -96,9 +96,14 @@ the jobs after it (the scheduler runs one job at a time):
   summaries (since v1.2.4). About 31 details take about 1 minute at 2.1 s,
   and at most 211 summaries about 4.2 minutes at 1.2 s, so a run takes as
   long as the longer of the two; with quiet games (entry 5 in
-  optimizations.md) it is often about a minute. `REFRESH_MAX_REQUESTS`
-  (300) caps a run's slices; both shrink in proportion above it (ADR 6,
-  docs/scale.md).
+  optimizations.md) it is often about a minute. Each API's slice is capped
+  by its own time budget, `REFRESH_BUDGET_MINUTES` (15) at its pace: at
+  most 281 details (3.2 s each, with a possible tag request) and 750
+  summaries (1.2 s), so a run stays under its 20-minute limit. When a cap
+  makes a cycle slip past `DETAILS_REFRESH_DAYS` or `REVIEWS_REFRESH_DAYS`,
+  the run warns (ADR 7, which replaces ADR 6's shared
+  `REFRESH_MAX_REQUESTS` ceiling; that setting is now an optional per-API
+  cap).
 - At 5,000 games the Store total is at most about 5,810 requests a day:
   about 770 at 2.1 s (details, prices, histograms) and at most 5,040 review
   summaries at 1.2 s. That is 2% and 7% of what each pacer would allow in a

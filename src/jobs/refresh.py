@@ -5,8 +5,9 @@ Spreading the work over the day keeps every run short, so the hourly player
 collection is never held up, and keeps the Store requests evenly paced. The
 slice sizes follow from the catalog size: every game's Store details are
 refreshed every DETAILS_REFRESH_DAYS and its review summary every
-REVIEWS_REFRESH_DAYS, within REFRESH_MAX_REQUESTS Store requests per run.
-Games are always taken oldest first, so a missed or failed run is caught up
+REVIEWS_REFRESH_DAYS. Each API's slice is capped by its own time budget,
+REFRESH_BUDGET_MINUTES at that API's pace (ADR 7), and the run warns when
+a cap makes a cycle slip past its target. Games are always taken oldest first, so a missed or failed run is caught up
 by the next ones.
 
 The review summaries come from the Web API (GetAppReviews), whose limit is
@@ -20,6 +21,7 @@ import logging
 import math
 import threading
 import time
+from typing import NamedTuple
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
@@ -28,6 +30,7 @@ from api.steam_api import API_INTERVALS, get_review_summaries
 from config import (
     get_details_refresh_days,
     get_quiet_reviews_refresh_days,
+    get_refresh_budget_minutes,
     get_refresh_max_requests,
     get_review_summaries_per_run,
     get_reviews_refresh_days,
@@ -56,14 +59,48 @@ def per_run(catalog_size, refresh_days):
     return math.ceil(catalog_size / (refresh_days * RUNS_PER_DAY))
 
 
-def plan_slices(catalog_size, details_days, reviews_days, max_requests,
-                details_override=None, reviews_override=None):
-    """(details, reviews) to fetch this run, within max_requests.
+# Seconds one planned request takes on its thread: a Store details request
+# (2.1 s Store pace) may be followed by a SteamSpy tag request (1.1 s) on
+# the same thread; review summaries go at REVIEWS_INTERVAL_SECONDS.
+SECONDS_PER_DETAIL = 3.2
+SECONDS_PER_SUMMARY = 1.2
 
-    An override (STORE_DETAILS_PER_RUN, REVIEW_SUMMARIES_PER_RUN) replaces
-    the derived count. When both together exceed max_requests they shrink
-    in proportion, keeping at least one of each that was asked for.
+
+class SlicePlan(NamedTuple):
+    """Games per run for each API, and the cycle (in days) that gives.
+
+    A cycle is None when that refresh is off, asks for nothing, or the
+    catalog is empty.
     """
+    details: int
+    reviews: int
+    details_cycle_days: float | None
+    reviews_cycle_days: float | None
+    catalog_size: int = 0
+
+
+def cycle_days(catalog_size, slice_size, refresh_days):
+    if refresh_days == 0 or catalog_size == 0 or slice_size == 0:
+        return None
+
+    return catalog_size / (slice_size * RUNS_PER_DAY)
+
+
+def plan_slices(catalog_size, details_days, reviews_days, budget_minutes,
+                max_requests=None, details_override=None,
+                reviews_override=None):
+    """The details and reviews to fetch this run (ADR 7).
+
+    Each API runs on its own thread, so each has its own ceiling: as many
+    requests as fit in budget_minutes at that API's pace, and no more than
+    max_requests (REFRESH_MAX_REQUESTS) when set. An override
+    (STORE_DETAILS_PER_RUN, REVIEW_SUMMARIES_PER_RUN) replaces the derived
+    count but is still capped.
+    """
+    def ceiling(seconds_per_request):
+        cap = math.floor(budget_minutes * 60 / seconds_per_request)
+        return cap if max_requests is None else min(cap, max_requests)
+
     details = (
         per_run(catalog_size, details_days)
         if details_override is None else details_override
@@ -72,13 +109,40 @@ def plan_slices(catalog_size, details_days, reviews_days, max_requests,
         per_run(catalog_size, reviews_days)
         if reviews_override is None else reviews_override
     )
+    details = min(details, ceiling(SECONDS_PER_DETAIL))
+    reviews = min(reviews, ceiling(SECONDS_PER_SUMMARY))
 
-    if details + reviews <= max_requests:
-        return details, reviews
+    return SlicePlan(
+        details,
+        reviews,
+        cycle_days(catalog_size, details, details_days),
+        cycle_days(catalog_size, reviews, reviews_days),
+        catalog_size,
+    )
 
-    scale = max_requests / (details + reviews)
-    details = max(min(details, 1), math.floor(details * scale))
-    return details, max(0, max_requests - details)
+
+def lag_warnings(plan, details_days, reviews_days):
+    """A warning for each refresh whose cycle slips past its target."""
+    warnings = []
+
+    for label, slice_size, days, target in (
+        ("Store details", plan.details, plan.details_cycle_days,
+         details_days),
+        ("Review summaries", plan.reviews, plan.reviews_cycle_days,
+         reviews_days),
+    ):
+        # A small tolerance keeps float rounding from warning on target.
+        if days is None or days <= target * (1 + 1e-9):
+            continue
+
+        warnings.append(
+            f"{label} refresh every {days:.1f} days, target {target:g}:"
+            f" {plan.catalog_size:,} games need"
+            f" {per_run(plan.catalog_size, target)} a run,"
+            f" the run allows {slice_size}"
+        )
+
+    return warnings
 
 
 def select_review_rotation(cursor, exclude, limit, now=None,
@@ -296,14 +360,19 @@ def run_refresh(ctx):
     ctx.cursor.execute("SELECT COUNT(*) FROM games")
     catalog_size = ctx.cursor.fetchall()[0][0]
     tracked = set(get_tracked_appids())
-    details_count, reviews_count = plan_slices(
+    details_days = get_details_refresh_days()
+    reviews_days = get_reviews_refresh_days()
+    plan = plan_slices(
         catalog_size,
-        get_details_refresh_days(),
-        get_reviews_refresh_days(),
+        details_days,
+        reviews_days,
+        get_refresh_budget_minutes(),
         get_refresh_max_requests(),
         get_store_details_per_run(),
         get_review_summaries_per_run(),
     )
+    details_count, reviews_count = plan.details, plan.reviews
+    ctx.warn(*lag_warnings(plan, details_days, reviews_days))
 
     # Tracked apps get their summary from reviews_daily every day.
     if ctx.replay:
@@ -404,7 +473,7 @@ REFRESH_JOB = Job(
         " SELECT run_id, details_fetched_at FROM game_details"
         ") AS loads WHERE run_id = %s"
     ),
-    # Starts at :37 and normally takes 1 to 5 minutes; the next players run
-    # is at :07.
+    # Starts at :37 and takes at most about REFRESH_BUDGET_MINUTES (15,
+    # ADR 7); the next players run is at :07.
     time_limit_minutes=20
 )
