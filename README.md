@@ -1084,7 +1084,7 @@ The TrueNAS deployment runs:
 - an optional manual one-shot pipeline service
 
 The application image follows the `stable` tag, which moves to each
-published release (currently v1.5.0):
+published release (currently v1.5.1):
 
 ```text
 ghcr.io/infish/steam-data-pipeline:stable
