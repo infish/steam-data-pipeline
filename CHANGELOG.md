@@ -2,10 +2,17 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
-## Unreleased
+## v1.5.3 — 2026-12-13
 
 ### Changed
 
+- The hourly refresh catches up overdue Store details. When games' details
+  are missing or older than `DETAILS_REFRESH_DAYS` (after an outage, or the
+  11-day cycle before v1.5.1), each run fetches enough extra games to clear
+  the backlog in about a day, then drops back to the normal pace. At
+  3,487 overdue of 9,769 games that is 146 a run instead of 59, about 8
+  minutes, inside the 15-minute budget. Store request pacing is unchanged.
+  `STORE_DETAILS_PER_RUN` still turns it off (ADR 7, addendum).
 - Releases publish themselves: merging a top `CHANGELOG.md` heading with a
   version (for example `## v1.5.3 — 2026-12-20`) into `main` runs the tests,
   tags the commit, creates the GitHub Release with that section as its notes

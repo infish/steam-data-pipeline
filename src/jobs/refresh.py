@@ -45,6 +45,10 @@ from jobs.reviews import load_review_observations
 
 
 RUNS_PER_DAY = 24
+# Store details that are overdue (missing, or older than
+# DETAILS_REFRESH_DAYS, say after an outage) are spread over this many
+# runs, about a day, on top of the normal slice and within its caps.
+CATCH_UP_RUNS = 24
 # A game the Store no longer sells and Steam has no recent review summary
 # for (removed games answer with nothing) is asked once in this many days,
 # in case it comes back, instead of daily.
@@ -70,13 +74,17 @@ class SlicePlan(NamedTuple):
     """Games per run for each API, and the cycle (in days) that gives.
 
     A cycle is None when that refresh is off, asks for nothing, or the
-    catalog is empty.
+    catalog is empty. The details cycle is the normal pace's: a catch-up
+    is temporary, so it neither hides a slip nor shortens the cycle.
+    details_catch_up is how many of the details are extra, for overdue
+    games.
     """
     details: int
     reviews: int
     details_cycle_days: float | None
     reviews_cycle_days: float | None
     catalog_size: int = 0
+    details_catch_up: int = 0
 
 
 def cycle_days(catalog_size, slice_size, refresh_days):
@@ -88,7 +96,7 @@ def cycle_days(catalog_size, slice_size, refresh_days):
 
 def plan_slices(catalog_size, details_days, reviews_days, budget_minutes,
                 max_requests=None, details_override=None,
-                reviews_override=None):
+                reviews_override=None, details_overdue=0):
     """The details and reviews to fetch this run (ADR 7).
 
     Each API runs on its own thread, so each has its own ceiling: as many
@@ -96,6 +104,11 @@ def plan_slices(catalog_size, details_days, reviews_days, budget_minutes,
     max_requests (REFRESH_MAX_REQUESTS) when set. An override
     (STORE_DETAILS_PER_RUN, REVIEW_SUMMARIES_PER_RUN) replaces the derived
     count but is still capped.
+
+    When details_overdue games' Store details are missing or older than
+    details_days, the details slice grows to spread them over
+    CATCH_UP_RUNS runs (still capped), unless STORE_DETAILS_PER_RUN is
+    set. Once caught up it is back to the normal slice.
     """
     def ceiling(seconds_per_request):
         cap = math.floor(budget_minutes * 60 / seconds_per_request)
@@ -109,16 +122,44 @@ def plan_slices(catalog_size, details_days, reviews_days, budget_minutes,
         per_run(catalog_size, reviews_days)
         if reviews_override is None else reviews_override
     )
-    details = min(details, ceiling(SECONDS_PER_DETAIL))
+    catching_up = details
+    details_cap = ceiling(SECONDS_PER_DETAIL)
+
+    if details_override is None and details_days and details_overdue:
+        catching_up = max(details, math.ceil(details_overdue / CATCH_UP_RUNS))
+
+    details = min(details, details_cap)
+    catching_up = min(catching_up, details_cap)
     reviews = min(reviews, ceiling(SECONDS_PER_SUMMARY))
 
     return SlicePlan(
-        details,
+        catching_up,
         reviews,
         cycle_days(catalog_size, details, details_days),
         cycle_days(catalog_size, reviews, reviews_days),
         catalog_size,
+        catching_up - details,
     )
+
+
+def count_overdue_details(cursor, now, details_days):
+    """Catalog games whose Store details are missing or older than
+    details_days (the details_refresh_cycle check's "older than target",
+    plus games without details)."""
+    if not details_days:
+        return 0
+
+    cursor.execute(
+        """
+        SELECT COUNT(*)
+        FROM games
+        LEFT JOIN game_details AS details ON details.appid = games.appid
+        WHERE details.details_fetched_at IS NULL
+           OR details.details_fetched_at < %s
+        """,
+        (now - timedelta(days=details_days),)
+    )
+    return int(cursor.fetchall()[0][0] or 0)
 
 
 def lag_warnings(plan, details_days, reviews_days):
@@ -362,6 +403,10 @@ def run_refresh(ctx):
     tracked = set(get_tracked_appids())
     details_days = get_details_refresh_days()
     reviews_days = get_reviews_refresh_days()
+    overdue = (
+        0 if ctx.replay
+        else count_overdue_details(ctx.cursor, ctx.now_fn(), details_days)
+    )
     plan = plan_slices(
         catalog_size,
         details_days,
@@ -370,8 +415,15 @@ def run_refresh(ctx):
         get_refresh_max_requests(),
         get_store_details_per_run(),
         get_review_summaries_per_run(),
+        overdue,
     )
     details_count, reviews_count = plan.details, plan.reviews
+
+    if plan.details_catch_up:
+        logging.info(
+            "Store details catching up: %s overdue, %s a run instead of %s",
+            overdue, plan.details, plan.details - plan.details_catch_up
+        )
     ctx.warn(*lag_warnings(plan, details_days, reviews_days))
 
     # Tracked apps get their summary from reviews_daily every day.
