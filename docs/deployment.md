@@ -21,16 +21,15 @@ release whose tests passed, never unreleased code from `main`.
 
 To cut a release:
 
-1. On a branch, add the version to the top `CHANGELOG.md` heading and to the
-   "currently vX.Y.Z" line in this file and the version line in the README. Merge the branch into `main`.
-2. Tag the merge commit on `main` and push the tag:
-
-   ```bash
-   git switch main && git pull
-   git tag -a v1.0.1 -m "v1.0.1"
-   git push origin v1.0.1
-   ```
-
+1. On a branch, rename the top `CHANGELOG.md` heading from `Unreleased` to
+   the version and date, for example `## v1.0.1 — 2026-12-20`, and update the
+   "currently vX.Y.Z" line in this file and the version line in the README.
+2. Merge the branch into `main`. The `Release` workflow
+   (`.github/workflows/release.yml`) sees the new version, runs the tests,
+   tags the merge commit, creates the GitHub Release with that changelog
+   section as its notes, and starts `Publish Docker image` for the tag.
+   Nothing needs to be tagged or clicked by hand. A merge whose top heading is
+   still `Unreleased`, or whose version is already tagged, releases nothing.
 3. Wait for the `Publish Docker image` run for that tag to finish
    successfully, then confirm the image exists:
 
@@ -42,6 +41,10 @@ To cut a release:
    image (it checks periodically), the app shows an update; click
    **Update** to pull it and recreate the containers. No YAML edit is
    needed unless the release notes add a setting you want to change.
+
+If the `Release` run fails before it creates the tag, fix the cause and run
+it again from the Actions tab (**Run workflow** on `main`). Pushing a
+`vX.Y.Z` tag by hand still works as before and builds the image the same way.
 
 To roll back, or to hold the app on one version, replace `stable` with a
 `vX.Y.Z` tag in the app's YAML. Rolling back is safe only if the newer
