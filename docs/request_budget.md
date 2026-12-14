@@ -14,7 +14,7 @@ the number of app IDs in `STEAM_TRACKED_APPIDS` (default 3).
 | `catalog_daily` | 1 | SteamSpy `request=all` | `STEAMSPY_PAGES` (5) every `STEAMSPY_PAGE_INTERVAL_DAYS` (7) | ≈ 0.7 |
 | | | SteamSpy `request=appdetails` | tracked apps off the catalog pages (≤ 3), on page days | ≤ 3 |
 | | | Steam Store price batch | catalog games ÷ 200 (≈ 26 at 5,000 games) | ≈ 26 |
-| `refresh_hourly` | 24 | Steam Store `api/appdetails` | catalog ÷ (`DETAILS_REFRESH_DAYS` × 24): ≈ 31 at 5,000 games; while games are overdue, overdue ÷ 24 if more (at most 281, the time budget) | ≈ 740 |
+| `refresh_hourly` | 24 | Steam Store `api/appdetails` | catalog ÷ (`DETAILS_REFRESH_DAYS` × 24): ≈ 31 at 5,000 games; while games are overdue, plus overdue ÷ 8 (at most 281 in all, the time budget) | ≈ 740 |
 | | | SteamSpy `request=appdetails` (tags) | the refreshed games whose tags are missing or older than their interval (75-100% of `TAG_REFRESH_DAYS`, 30, by app ID) | ≈ 210 once every game has tags (≈ 6,300 per 30 days) |
 | | | Steam review summary | the games due: daily, or every `QUIET_REVIEWS_REFRESH_DAYS` (3) for games whose total did not change; at most catalog ÷ (`REVIEWS_REFRESH_DAYS` × 24) ≈ 211 at 5,000 games | ≤ 5,040; ≈ 4,330 if 21% are quiet |
 | `reviews_daily` | 1 | Steam review summary | tracked apps (3) | 3 |

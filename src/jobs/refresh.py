@@ -45,10 +45,12 @@ from jobs.reviews import load_review_observations
 
 
 RUNS_PER_DAY = 24
-# Store details that are overdue (missing, or older than
-# DETAILS_REFRESH_DAYS, say after an outage) are spread over this many
-# runs, about a day, on top of the normal slice and within its caps.
-CATCH_UP_RUNS = 24
+# While Store details are overdue (missing, or older than
+# DETAILS_REFRESH_DAYS, say after an outage), each run fetches this share
+# of them on top of the normal slice, within its caps. The normal slice
+# only keeps pace with games turning overdue, so the extra games are what
+# shrink the backlog: 1/8 a run clears it in about a day.
+CATCH_UP_SHARE = 8
 # A game the Store no longer sells and Steam has no recent review summary
 # for (removed games answer with nothing) is asked once in this many days,
 # in case it comes back, instead of daily.
@@ -106,9 +108,9 @@ def plan_slices(catalog_size, details_days, reviews_days, budget_minutes,
     count but is still capped.
 
     When details_overdue games' Store details are missing or older than
-    details_days, the details slice grows to spread them over
-    CATCH_UP_RUNS runs (still capped), unless STORE_DETAILS_PER_RUN is
-    set. Once caught up it is back to the normal slice.
+    details_days, the details slice adds 1/CATCH_UP_SHARE of them to the
+    normal slice (still capped), unless STORE_DETAILS_PER_RUN is set. Once
+    caught up it is back to the normal slice.
     """
     def ceiling(seconds_per_request):
         cap = math.floor(budget_minutes * 60 / seconds_per_request)
@@ -126,7 +128,7 @@ def plan_slices(catalog_size, details_days, reviews_days, budget_minutes,
     details_cap = ceiling(SECONDS_PER_DETAIL)
 
     if details_override is None and details_days and details_overdue:
-        catching_up = max(details, math.ceil(details_overdue / CATCH_UP_RUNS))
+        catching_up = details + math.ceil(details_overdue / CATCH_UP_SHARE)
 
     details = min(details, details_cap)
     catching_up = min(catching_up, details_cap)

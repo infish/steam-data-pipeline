@@ -88,3 +88,17 @@ while it lasts.
 - The projected cycle and its warning use the normal slice, so a
   temporary catch-up neither hides a real slip nor shortens the cycle
   shown.
+
+### Correction (v1.5.4): add the catch-up to the normal slice
+
+The normal slice only keeps pace with games turning overdue, so with
+`max(normal, overdue / 24)` only the part above 59 shrank the backlog. The
+extra fell as the backlog fell and stopped at 59 × 24 = 1,416 overdue games:
+on 2026-12-14 the check had gone from fail to warn (2,243 overdue), but the
+warning would have stayed for weeks.
+
+Now a run fetches `normal slice + ceil(overdue / 8)`, with the same caps.
+Every extra game shrinks the backlog, by an eighth a run: 2,243 overdue
+games take 3 runs at the 281 ceiling, then fall below the check's 1% within
+about a day, and reach zero. A small backlog still adds a few games
+instead of none.
