@@ -1,6 +1,6 @@
 import unittest
 
-from jobs.refresh import CATCH_UP_RUNS, lag_warnings, per_run, plan_slices
+from jobs.refresh import CATCH_UP_SHARE, lag_warnings, per_run, plan_slices
 
 
 class RefreshPlanTests(unittest.TestCase):
@@ -61,21 +61,48 @@ class RefreshPlanTests(unittest.TestCase):
         plan = plan_slices(4, 7, 1, 1, 30, 1000, 1000)
         self.assertEqual((plan.details, plan.reviews), (18, 30))
 
-    # Catch-up (v1.5.3): overdue details are spread over CATCH_UP_RUNS runs.
-    def test_overdue_details_are_spread_over_about_a_day(self):
-        # Live numbers, 2026-12-13: 3,487 of 9,769 games older than 7 days.
-        plan = plan_slices(9769, 7, 1, 15, details_overdue=3487)
-        self.assertEqual(CATCH_UP_RUNS, 24)
-        self.assertEqual(plan.details, 146)   # ceil(3,487 / 24)
+    # Catch-up (v1.5.4): on top of the normal slice, each run fetches
+    # 1/CATCH_UP_SHARE of the overdue games (v1.5.3 took the larger of the
+    # two, which stalled near 59 x 24 = 1,416 overdue games).
+    def test_overdue_details_are_added_to_the_normal_slice(self):
+        self.assertEqual(CATCH_UP_SHARE, 8)
+        plan = plan_slices(9769, 7, 1, 15, details_overdue=1000)
+        self.assertEqual(plan.details, 184)   # 59 + ceil(1,000 / 8)
         self.assertEqual(plan.reviews, 408)   # reviews are not affected
+
+    def test_a_large_backlog_runs_at_the_time_budget(self):
+        # Live numbers, 2026-12-14: 2,243 of 9,769 games older than 7 days.
+        plan = plan_slices(9769, 7, 1, 15, details_overdue=2243)
+        self.assertEqual(plan.details, 281)   # 59 + 281, capped
 
     def test_without_overdue_details_the_normal_slice_stays(self):
         plan = plan_slices(9769, 7, 1, 15, details_overdue=0)
         self.assertEqual(plan.details, 59)
 
-    def test_a_small_backlog_never_lowers_the_normal_slice(self):
+    def test_a_small_backlog_still_adds_to_the_normal_slice(self):
         plan = plan_slices(9769, 7, 1, 15, details_overdue=100)
-        self.assertEqual(plan.details, 59)
+        self.assertEqual(plan.details, 72)    # 59 + ceil(100 / 8)
+        plan = plan_slices(9769, 7, 1, 15, details_overdue=1)
+        self.assertEqual(plan.details, 60)
+
+    def test_the_backlog_clears_within_about_a_day(self):
+        # The normal slice keeps pace with games turning 7 days old, so
+        # each run shrinks the backlog by its extra games.
+        overdue, runs = 2243, 0
+
+        while overdue * 100 > 9769:   # the check warns above 1%
+            plan = plan_slices(9769, 7, 1, 15, details_overdue=overdue)
+            overdue -= plan.details_catch_up
+            runs += 1
+
+        self.assertLessEqual(runs, 24)
+
+        while overdue:
+            plan = plan_slices(9769, 7, 1, 15, details_overdue=overdue)
+            overdue -= plan.details_catch_up
+            runs += 1
+
+        self.assertLessEqual(runs, 48)   # and reaches zero
 
     def test_the_catch_up_is_still_capped(self):
         plan = plan_slices(9769, 7, 1, 15, details_overdue=100_000)
@@ -110,8 +137,8 @@ class RefreshPlanTests(unittest.TestCase):
 
     def test_the_plan_says_when_it_is_catching_up(self):
         self.assertEqual(
-            plan_slices(9769, 7, 1, 15, details_overdue=3487).details_catch_up,
-            87,   # 146 - 59
+            plan_slices(9769, 7, 1, 15, details_overdue=1000).details_catch_up,
+            125,   # 184 - 59
         )
         self.assertEqual(plan_slices(9769, 7, 1, 15).details_catch_up, 0)
 

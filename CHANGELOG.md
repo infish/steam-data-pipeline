@@ -2,6 +2,17 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## v1.5.4 — 2026-12-14
+
+### Fixed
+
+- The Store details catch-up from v1.5.3 stalled. It fetched the larger of
+  the normal 59 a run and a 24th of the overdue games, so it faded out at
+  about 1,400 overdue games and the `details_refresh_cycle` check would
+  have stayed on warn for weeks. Each run now fetches the normal slice plus
+  an eighth of the overdue games, still at most 281 (the 15-minute budget):
+  today's 2,243 overdue games clear in about a day (ADR 7, correction).
+
 ## v1.5.3 — 2026-12-13
 
 ### Changed
