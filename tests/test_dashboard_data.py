@@ -7,7 +7,9 @@ from api.steam_api import API_INTERVALS
 from dashboard_common import REQUEST_BUDGET, REQUEST_PERIODS
 from dashboard_data import (
     build_measurement_series,
+    latest_share_text,
     latest_values_identical,
+    percent_or_dash,
     price_steps,
     rank_moves,
     request_budget_usage,
@@ -283,6 +285,37 @@ class TrendsDataTests(unittest.TestCase):
         self.assertAlmostEqual(row.recent_share, 95.0)
         self.assertAlmostEqual(row.lifetime_share, 1090 / 1200 * 100)
         self.assertGreater(row.mood_points, 0)
+
+
+class ReviewShareTextTests(unittest.TestCase):
+
+    def test_percent_or_dash(self):
+        self.assertEqual(percent_or_dash(None), "—")
+        self.assertEqual(percent_or_dash(float("nan")), "—")
+        self.assertEqual(percent_or_dash(pd.NA), "—")
+        self.assertEqual(percent_or_dash(0.0), "0.0%")
+        self.assertEqual(percent_or_dash(85.74), "85.7%")
+        self.assertEqual(percent_or_dash(100), "100.0%")
+
+    def test_latest_share_text_without_reviews(self):
+        self.assertEqual(latest_share_text(pd.DataFrame()), "—")
+
+    def test_older_numeric_then_newer_null_shows_dash(self):
+        reviews = pd.DataFrame({
+            "observation_date": pd.to_datetime(["2026-12-17", "2026-12-18"]),
+            "positive_share_lifetime": [85.0, None],
+        })
+
+        # Never the older 85.0%, never "nan%".
+        self.assertEqual(latest_share_text(reviews), "—")
+
+    def test_older_null_then_newer_numeric_shows_newer(self):
+        reviews = pd.DataFrame({
+            "observation_date": pd.to_datetime(["2026-12-17", "2026-12-18"]),
+            "positive_share_lifetime": [None, 72.4],
+        })
+
+        self.assertEqual(latest_share_text(reviews), "72.4%")
 
 
 if __name__ == "__main__":

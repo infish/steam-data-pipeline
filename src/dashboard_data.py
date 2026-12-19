@@ -250,3 +250,21 @@ def review_mood(changes, min_new_reviews=100):
     )
     frame["mood_points"] = frame["recent_share"] - frame["lifetime_share"]
     return frame
+
+
+def percent_or_dash(value):
+    """Format a share as "85.7%", or "—" when it is missing."""
+    if value is None or pd.isna(value):
+        return "—"
+    return f"{float(value):.1f}%"
+
+
+def latest_share_text(reviews):
+    """Lifetime positive share of the newest review row, or "—".
+
+    Uses only the newest row: an older number is not shown in place of a
+    newer NULL (for example a game whose reviews dropped to zero).
+    """
+    if reviews.empty:
+        return "—"
+    return percent_or_dash(reviews.iloc[-1]["positive_share_lifetime"])
