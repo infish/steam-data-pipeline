@@ -43,10 +43,10 @@ One row per game in the catalog: the SteamSpy page (frozen, see sources.md), tra
 | --- | --- | --- | --- | --- |
 | `appid` | int unsigned | no | PK |  |
 | `name` | varchar(255) | no |  |  |
-| `developer` | varchar(500) | yes |  | Raw SteamSpy developer string; normalized links are in game_developers (from the Store once its details are known). |
-| `publisher` | varchar(500) | yes |  | Raw SteamSpy publisher string; normalized links are in game_publishers. |
+| `developer` | text | yes |  | Raw SteamSpy developer string; normalized links are in game_developers (from the Store once its details are known). |
+| `publisher` | text | yes |  | Raw SteamSpy publisher string; normalized links are in game_publishers. |
 | `languages` | text | yes |  | Raw SteamSpy languages; empty for catalog-page games (use game_languages). |
-| `genre` | varchar(500) | yes |  | Raw SteamSpy genre; empty for catalog-page games (use game_genres). |
+| `genre` | text | yes |  | Raw SteamSpy genre; empty for catalog-page games (use game_genres). |
 | `first_seen_at` | datetime(6) | no |  | Load time of the first catalog run that included the game. |
 | `last_seen_at` | datetime(6) | no |  | When the game was last seen: on the SteamSpy page, or in Valve's charts for games added from them. |
 | `catalog_source` | varchar(20) | no | index | How the game entered the catalog: `steamspy` (the SteamSpy page or a tracked-app backfill), `valve_chart` (Valve's top-100 or most-played charts) or `tracked` (STEAM_TRACKED_APPIDS). |
@@ -530,10 +530,10 @@ games joined with their SteamSpy snapshot from the latest catalog run that loade
 | --- | --- | --- | --- | --- |
 | `appid` | int unsigned | no |  |  |
 | `name` | varchar(255) | no |  |  |
-| `developer` | varchar(500) | yes |  |  |
-| `publisher` | varchar(500) | yes |  |  |
+| `developer` | text | yes |  |  |
+| `publisher` | text | yes |  |  |
 | `languages` | text | yes |  |  |
-| `genre` | varchar(500) | yes |  |  |
+| `genre` | text | yes |  |  |
 | `run_id` | bigint unsigned | no |  |  |
 | `snapshot_time` | datetime(6) | no |  |  |
 | `owners` | varchar(100) | yes |  |  |
@@ -561,8 +561,8 @@ current_game_metrics with owner estimates, for ranking by estimated owners.
 | --- | --- | --- | --- | --- |
 | `appid` | int unsigned | no |  |  |
 | `name` | varchar(255) | no |  |  |
-| `developer` | varchar(500) | yes |  |  |
-| `publisher` | varchar(500) | yes |  |  |
+| `developer` | text | yes |  |  |
+| `publisher` | text | yes |  |  |
 | `estimated_owners` | bigint unsigned | yes |  |  |
 | `review_score_percent` | decimal(5,2) | yes |  |  |
 | `ccu` | int unsigned | yes |  |  |
@@ -576,8 +576,8 @@ current_game_metrics for games with at least 10,000 SteamSpy reviews, for rankin
 | --- | --- | --- | --- | --- |
 | `appid` | int unsigned | no |  |  |
 | `name` | varchar(255) | no |  |  |
-| `developer` | varchar(500) | yes |  |  |
-| `publisher` | varchar(500) | yes |  |  |
+| `developer` | text | yes |  |  |
+| `publisher` | text | yes |  |  |
 | `total_reviews` | int unsigned | yes |  |  |
 | `review_score_percent` | decimal(5,2) | yes |  |  |
 | `estimated_owners` | bigint unsigned | yes |  |  |
@@ -591,8 +591,8 @@ Legacy: SteamSpy ccu from the latest snapshot. SteamSpy ccu is not a reliable pl
 | --- | --- | --- | --- | --- |
 | `appid` | int unsigned | no |  |  |
 | `name` | varchar(255) | no |  |  |
-| `developer` | varchar(500) | yes |  |  |
-| `publisher` | varchar(500) | yes |  |  |
+| `developer` | text | yes |  |  |
+| `publisher` | text | yes |  |  |
 | `ccu` | int unsigned | yes |  |  |
 | `estimated_owners` | bigint unsigned | yes |  |  |
 | `review_score_percent` | decimal(5,2) | yes |  |  |
@@ -615,7 +615,7 @@ Per raw SteamSpy publisher string in the latest snapshot: game count and owner e
 
 | Column | Type | Null | Key | Description |
 | --- | --- | --- | --- | --- |
-| `publisher` | varchar(500) | yes |  |  |
+| `publisher` | text | yes |  |  |
 | `game_count` | bigint | no |  |  |
 | `avg_estimated_owners` | decimal(21,0) | yes |  |  |
 | `total_estimated_owners` | decimal(42,0) | yes |  |  |
@@ -632,9 +632,9 @@ SteamSpy snapshots of successful catalog runs with game attributes, for audit.
 | `appid` | int unsigned | no |  |  |
 | `snapshot_time` | datetime(6) | no |  |  |
 | `name` | varchar(255) | no |  |  |
-| `developer` | varchar(500) | yes |  |  |
-| `publisher` | varchar(500) | yes |  |  |
-| `genre` | varchar(500) | yes |  |  |
+| `developer` | text | yes |  |  |
+| `publisher` | text | yes |  |  |
+| `genre` | text | yes |  |  |
 | `estimated_owners` | bigint unsigned | yes |  |  |
 | `positive_reviews` | int unsigned | yes |  |  |
 | `negative_reviews` | int unsigned | yes |  |  |
@@ -656,7 +656,7 @@ Snapshot-to-snapshot changes of SteamSpy values per game (window functions), for
 | `appid` | int unsigned | no |  |  |
 | `snapshot_time` | datetime(6) | no |  |  |
 | `name` | varchar(255) | no |  |  |
-| `genre` | varchar(500) | yes |  |  |
+| `genre` | text | yes |  |  |
 | `estimated_owners` | bigint unsigned | yes |  |  |
 | `total_reviews` | int unsigned | yes |  |  |
 | `review_score_percent` | decimal(5,2) | yes |  |  |

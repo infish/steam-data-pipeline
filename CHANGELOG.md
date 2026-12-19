@@ -2,6 +2,16 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## v1.6.1 — 2026-12-19
+
+### Fixed
+
+- The daily catalog run no longer fails when SteamSpy lists a very long
+  developer, publisher or genre text (run 3311 on 19 Dec 2026 stopped with
+  "Data too long for column 'developer'" and saved no games). These columns
+  now keep the whole text (migration V15), and a single company name longer
+  than 255 characters is cut, as before, instead of failing the run.
+
 ## v1.6.0 — 2026-12-19
 
 ### Added
