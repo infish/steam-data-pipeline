@@ -2,6 +2,26 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## v1.5.5 — 2026-12-19
+
+### Fixed
+
+- Game detail no longer crashes for a game with no reviews. The
+  "Positive" card shows `—` when the newest review summary has no share,
+  or when there are no review rows at all.
+- Overview's "vs previous hour" players change now compares only the games
+  that appear in both runs, and only when the runs are 30 to 90 minutes
+  apart and both have the full chart (at least 50 games). When Valve's
+  chart fails and a run holds only the tracked games, or hours were
+  skipped, the card shows no change instead of a huge drop.
+- Pipeline's "Jobs healthy" now counts out of all four scheduled jobs, and
+  a late job (no run for 1.5 times its interval) no longer counts as
+  healthy.
+- Trends' sales cards are now labelled "at last close" and name the UTC
+  day they show, since prices are checked once a day.
+- Docs: the README links to the latest release instead of naming a
+  version that goes stale, and `docs/jobs.md` says four jobs, not three.
+
 ## v1.5.4 — 2026-12-14
 
 ### Fixed

@@ -1,6 +1,6 @@
 # Jobs
 
-The scheduler runs three jobs, each with its own run rows
+The scheduler runs four jobs, each with its own run rows
 (`pipeline_runs.job_name`), lock and warnings:
 
 | Job | Default schedule | Collects | Writes |

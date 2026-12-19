@@ -13,7 +13,7 @@ says where it comes from and what its timestamp means.
 
 ![Dashboard overview](docs/screenshots/overview.jpg)
 
-**Version:** v1.5.1 — see [`CHANGELOG.md`](CHANGELOG.md).
+**Version:** see the [latest release](https://github.com/infish/steam-data-pipeline/releases/latest) and [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Architecture
 
