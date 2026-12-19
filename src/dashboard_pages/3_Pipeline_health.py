@@ -20,6 +20,7 @@ from dashboard_common import (
 )
 from dashboard_data import (
     attention_items,
+    failed_step_name,
     freshness_levels,
     job_health,
     request_budget_usage,
@@ -260,8 +261,10 @@ with steps_tab:
     steps = cached_read_sql("""
         SELECT steps.run_id, steps.position, steps.step, steps.parent_step,
                steps.status, steps.started_at, steps.duration_ms,
-               steps.wait_ms, steps.requests, steps.rows_affected
+               steps.wait_ms, steps.requests, steps.rows_affected,
+               run.error_message
         FROM run_steps AS steps
+        JOIN pipeline_runs AS run ON run.run_id = steps.run_id
         WHERE steps.run_id = (
             SELECT MAX(timed.run_id)
             FROM run_steps AS timed
@@ -451,6 +454,24 @@ with steps_tab:
                     "status": "Status",
                 },
             )
+
+            failed_step = failed_step_name(steps)
+            error = steps["error_message"].dropna()
+
+            if failed_step or not error.empty:
+                where = (
+                    f"Step `{failed_step}` failed" if failed_step
+                    else "The run failed"
+                )
+                full_error = error.iloc[0] if not error.empty else (
+                    "No error text was stored for this run."
+                )
+                st.error(
+                    f"**{where} in run {run_id}.** The run stopped here; "
+                    f"the steps after it did not run.\n\n"
+                    f"```\n{full_error}\n```",
+                    icon=":material/error:",
+                )
 
 with fresh_tab:
     with card(

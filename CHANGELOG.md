@@ -2,6 +2,16 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## Unreleased
+
+### Added
+
+- Pipeline now says why a run failed. The "Needs attention" list names the
+  step that failed and the start of the stored error, for example "Run 3311
+  failed at `load_games`: 1406 (22001): Data too long for column
+  'developer' at row 1428." Under "Every step of the latest run", a red box
+  names the failed step and shows the full error text.
+
 ## v1.6.1 — 2026-12-19
 
 ### Fixed

@@ -13,6 +13,7 @@ from dashboard_data import (
     build_measurement_series,
     comparable_player_change,
     exact_values,
+    failed_step_name,
     job_health,
     latest_share_text,
     latest_values_identical,
@@ -456,9 +457,6 @@ class JobHealthTests(unittest.TestCase):
         self.assertEqual(job_health(runs, JOBS, LATE, HEALTH_NOW), (2, 4))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 ATTENTION_NOW = datetime(2026, 12, 19, 12, 0)
 
@@ -568,6 +566,47 @@ class AttentionItemsTests(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["level"], "failed")
         self.assertEqual(items[0]["title"], "`players_hourly` failed")
+
+    def failed_catalog_run(self, error, step):
+        runs = attention_runs(HEALTHY_RUNS)
+        runs["error_message"] = None
+        runs["failed_step"] = None
+        failed = runs["job_name"] == "catalog_daily"
+        runs.loc[failed, "status"] = "FAILED"
+        runs.loc[failed, "run_id"] = 3311
+        runs.loc[failed, "error_message"] = error
+        runs.loc[failed, "failed_step"] = step
+        return attention_items(runs, attention_checks(), is_late,
+                               ATTENTION_NOW)
+
+    def test_attention_items_failed_run_shows_step_and_error(self):
+        items = self.failed_catalog_run(
+            "1406 (22001): Data too long for column 'developer' at row 1428",
+            "load_games",
+        )
+
+        self.assertEqual(len(items), 1)
+        self.assertEqual(
+            items[0]["detail"],
+            "Run 3311 failed at `load_games`: 1406 (22001): Data too long "
+            "for column 'developer' at row 1428. It finished 10 min ago.",
+        )
+
+    def test_attention_items_failed_run_long_error_is_shortened(self):
+        items = self.failed_catalog_run("x" * 500 + "\nsecond line", None)
+
+        detail = items[0]["detail"]
+        self.assertTrue(detail.startswith("Run 3311 failed: xxx"))
+        self.assertIn("x" * 150 + "…", detail)
+        self.assertNotIn("x" * 201, detail)
+        self.assertNotIn("second line", detail)
+        self.assertTrue(detail.endswith("It finished 10 min ago."))
+
+    def test_attention_items_failed_run_without_error_keeps_short_text(self):
+        items = self.failed_catalog_run(None, None)
+
+        self.assertEqual(items[0]["detail"],
+                         "Run 3311 failed; it finished 10 min ago.")
 
     def test_attention_items_never_fetched_source_is_a_warning(self):
         items = self.items(HEALTHY_RUNS, [
@@ -758,3 +797,26 @@ class ExactValuesTests(unittest.TestCase):
             exact_values(frame, {"a": "A"}, "a", ascending=True)["A"]
             .tolist(), [1, 2])
         self.assertTrue(exact_values(frame.iloc[0:0], {"a": "A"}, "a").empty)
+
+
+class FailedStepNameTests(unittest.TestCase):
+
+    def steps(self, rows):
+        return pd.DataFrame(rows, columns=["position", "step", "status"])
+
+    def test_innermost_failed_step_is_named(self):
+        self.assertEqual(failed_step_name(self.steps([
+            (0, "setup", "ok"),
+            (1, "job", "failed"),
+            (2, "fetch_catalog", "ok"),
+            (3, "load_games", "failed"),
+        ])), "load_games")
+
+    def test_no_failed_step_gives_none(self):
+        self.assertIsNone(failed_step_name(self.steps([
+            (0, "setup", "ok"), (1, "job", "ok"),
+        ])))
+
+
+if __name__ == "__main__":
+    unittest.main()
