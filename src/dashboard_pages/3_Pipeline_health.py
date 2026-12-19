@@ -19,9 +19,11 @@ from dashboard_common import (
     to_prague,
 )
 from dashboard_data import (
+    attention_items,
     freshness_levels,
     job_health,
     request_budget_usage,
+    source_label,
 )
 from dashboard_motion import gauge_tile, liquid_gauge
 from dashboard_style import (
@@ -86,16 +88,36 @@ usage = request_budget_usage(
     REQUEST_BUDGET,
 )
 
+now = datetime.now(timezone.utc).replace(tzinfo=None)
 healthy_jobs, expected_jobs = job_health(
-    runs_now,
-    CURRENT_JOBS,
-    is_late,
-    datetime.now(timezone.utc).replace(tzinfo=None),
+    runs_now, CURRENT_JOBS, is_late, now
 )
+attention = attention_items(runs_now, current_checks, is_late, now)
 failing_now = int((current_checks["status"] == "fail").sum())
 store_peak = int(
     usage.loc[usage["budget"] == "Steam Store", "busiest_5_min"].iloc[0]
 )
+
+# Icon + word on every badge, never colour alone.
+ATTENTION_BADGES = {
+    "failed": ":red-badge[:material/error: Failed]",
+    "failing": ":red-badge[:material/cancel: Failing]",
+    "late": ":orange-badge[:material/schedule: Late]",
+    "warning": ":orange-badge[:material/warning: Warning]",
+}
+
+if attention:
+    with card(
+        "Needs attention",
+        "Problems first; the tabs below have the details."
+    ):
+        for entry in attention:
+            st.markdown(
+                f"{ATTENTION_BADGES[entry['level']]} **{entry['title']}**"
+            )
+            st.caption(entry["detail"])
+else:
+    st.success("Nothing needs attention.", icon=":material/check_circle:")
 
 jobs, fresh, checks, budget = st.columns(4)
 jobs.metric(
@@ -450,14 +472,23 @@ with fresh_tab:
                         else job_color(SOURCE_JOBS.get(level["source"])),
                         size=36,
                     )
-                    + f"<div><div class='m-name'>{level['source']}</div>"
+                    + "<div><div class='m-name'>"
+                    f"{source_label(level['source'])}</div>"
                     f"<div class='m-age'>{level['age_hours']:g} h of"
                     f" {level['limit_hours']:g} h</div></div></div>"
                     for level in freshness_levels(freshness)
                     if level["left"] is not None
                 ) + "</div>"
             )
-            shown = freshness.copy()
+            # Failing sources first, then warnings, then passing ones.
+            shown = freshness.sort_values(
+                "status",
+                key=lambda status: status.map(
+                    {"fail": 0, "warn": 1, "pass": 2}
+                ).fillna(3),
+                kind="stable",
+            ).copy()
+            shown["source"] = shown["source"].map(source_label)
             shown["status"] = shown["status"].map(status_label)
             shown["checked_at"] = to_prague(shown["checked_at"])
             st.dataframe(

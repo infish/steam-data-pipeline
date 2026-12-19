@@ -4,6 +4,8 @@ import re
 
 import pandas as pd
 
+from dashboard_style import JOB_EXPECTED_HOURS, time_ago
+
 
 TIME_COLUMNS = ("source_measured_at", "collected_at", "finished_at")
 
@@ -343,3 +345,107 @@ def job_health(runs, expected_jobs, late_fn, now):
             healthy += 1
 
     return healthy, len(expected_jobs)
+
+
+SOURCE_LABELS = {
+    "steamspy_all": "SteamSpy catalog",
+    "steamspy_appdetails": "SteamSpy details",
+    "store_appdetails": "Store details",
+    "store_prices": "Store prices",
+    "valve_top_concurrent": "Valve top-100 chart",
+    "valve_most_played": "Valve most-played chart",
+    "valve_current_players": "Tracked game players",
+    "steam_review_summary": "Review summaries",
+    "steam_review_histogram": "Review histograms",
+    "steam_news": "Game updates",
+}
+
+
+def source_label(source):
+    """A friendly name for a raw source, or the raw name when unknown."""
+    return SOURCE_LABELS.get(source, source)
+
+
+def _text(value):
+    """value as a string, or "" when it is missing."""
+    if value is None or pd.isna(value):
+        return ""
+    return str(value)
+
+
+def attention_items(runs, checks, late_fn, now):
+    """What needs attention on Pipeline, most serious first.
+
+    runs: the latest run of each job (latest_runs()), with job_name, status,
+        finished_at, warning_message and run_id.
+    checks: the current result of each data check (current_check_results()).
+    late_fn: is_late(job_name, finished_at, now).
+
+    Returns a list of {"level", "title", "detail", "source"} dicts, in this
+    order: failed jobs, late jobs, overdue sources, other failing checks,
+    sources never fetched, jobs that finished with warnings. A job appears
+    at most once (a failed job that is also late is listed as failed).
+    "source" is the raw freshness target for an overdue source, else None.
+    """
+    failed, late, overdue, failing, never, warned = [], [], [], [], [], []
+    listed_jobs = set()
+    latest = runs.drop_duplicates("job_name")
+
+    def item(level, title, detail, source=None):
+        return {
+            "level": level, "title": title, "detail": detail,
+            "source": source,
+        }
+
+    for run in latest.itertuples(index=False):
+        job = run.job_name
+        finished = time_ago(run.finished_at, now)
+
+        if run.status == "FAILED":
+            failed.append(item(
+                "failed", f"`{job}` failed",
+                f"Run {run.run_id} failed; it finished {finished}.",
+            ))
+            listed_jobs.add(job)
+        elif late_fn(job, run.finished_at, now):
+            late.append(item(
+                "late", f"`{job}` is late",
+                f"Last run finished {finished}. It should run every "
+                f"{JOB_EXPECTED_HOURS[job]:g} h.",
+            ))
+            listed_jobs.add(job)
+
+    for check in checks.itertuples(index=False):
+        if check.check_name == "freshness":
+            label = source_label(check.target)
+
+            if check.status == "fail":
+                overdue.append(item(
+                    "failing", f"{label} overdue",
+                    f"Newest data is {_text(check.observed_value)} old. "
+                    f"Limit: {_text(check.threshold)}.",
+                    check.target,
+                ))
+            elif (check.status == "warn"
+                  and _text(check.observed_value) == "never fetched"):
+                never.append(item(
+                    "warning", f"{label} never fetched",
+                    _text(check.details)
+                    or "No successful response yet.",
+                ))
+        elif check.status == "fail":
+            failing.append(item(
+                "failing", f"Check {check.check_name} failing",
+                _text(check.details) or _text(check.target),
+            ))
+
+    for run in latest.itertuples(index=False):
+        warning = _text(run.warning_message)
+
+        if warning and run.job_name not in listed_jobs:
+            warned.append(item(
+                "warning", f"`{run.job_name}` finished with warnings",
+                warning,
+            ))
+
+    return failed + late + overdue + failing + never + warned
