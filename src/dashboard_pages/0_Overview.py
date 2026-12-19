@@ -1,5 +1,7 @@
 """Overview: what players are doing now, what moved, and where to go next."""
 
+from datetime import datetime, timezone
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -7,16 +9,22 @@ import streamlit as st
 from dashboard_common import (
     cache_note,
     cached_read_sql,
+    current_check_results,
     format_number,
     format_prague_time,
     latest_runs,
-    show_run_warnings,
 )
-from dashboard_data import comparable_player_change
+from dashboard_data import (
+    attention_headline,
+    attention_items,
+    catalog_share_text,
+    comparable_player_change,
+)
 from dashboard_style import (
     card,
     compact,
     hbar,
+    is_late,
     page_header,
     show,
     style,
@@ -40,7 +48,18 @@ if runs.empty:
     )
     st.stop()
 
-show_run_warnings(runs)
+headline = attention_headline(attention_items(
+    runs,
+    current_check_results(),
+    is_late,
+    datetime.now(timezone.utc).replace(tzinfo=None),
+))
+
+if headline is not None:
+    st.warning(headline, icon=":material/warning:")
+    st.page_link("dashboard_pages/3_Pipeline_health.py",
+                 label="See what needs attention",
+                 icon=":material/arrow_forward:")
 
 kpis = cached_read_sql("""
     WITH latest_run AS (
@@ -57,6 +76,12 @@ kpis = cached_read_sql("""
          WHERE run_id = (SELECT run_id FROM latest_run))
             AS players_measured_at
 """).iloc[0]
+snapshot_time = (
+    format_prague_time(kpis["players_measured_at"])
+    if pd.notna(kpis["players_measured_at"]) else "—"
+)
+st.caption(f"Latest player snapshot {snapshot_time}")
+
 player_runs = cached_read_sql("""
     SELECT observations.run_id, observations.appid,
            observations.current_players,
@@ -122,6 +147,10 @@ games.metric(
 details.metric(
     "With Store details",
     format_number(kpis["games_with_details"]),
+    delta=catalog_share_text(kpis["games_with_details"],
+                             kpis["games_tracked"]),
+    delta_color="off",
+    delta_arrow="off",
     border=True,
     help="About 120 games' Steam Store details are refreshed per day.",
 )
@@ -141,7 +170,7 @@ left, right = st.columns(2, gap="medium")
 with left:
     with card(
         "Most played right now",
-        "Valve concurrent players in the latest hourly run (top 15)."
+        f"Valve concurrent players, run of {snapshot_time} (top 15)."
     ):
         current = cached_read_sql("""
             SELECT games.name, observations.current_players,

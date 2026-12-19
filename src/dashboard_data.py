@@ -449,3 +449,41 @@ def attention_items(runs, checks, late_fn, now):
             ))
 
     return failed + late + overdue + failing + never + warned
+
+
+def _join_names(names):
+    """"A", "A and B", "A, B and C"."""
+    if len(names) == 1:
+        return names[0]
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def attention_headline(items):
+    """One line for the Overview banner, or None when all is well.
+
+    items: attention_items(). Overdue sources are named; anything else is
+    counted.
+    """
+    if not items:
+        return None
+
+    overdue = [source_label(item["source"]) for item in items
+               if item["source"]]
+
+    if overdue:
+        headline = f"{_join_names(overdue)} overdue."
+        if len(overdue) == len(items):
+            headline += " Other data is fresh."
+        return headline
+
+    if len(items) == 1:
+        return "1 thing needs attention."
+    return f"{len(items)} things need attention."
+
+
+def catalog_share_text(with_details, tracked):
+    """ "12.3% of the catalog", or "—" when the catalog is empty."""
+    if not tracked or pd.isna(tracked) or with_details is None \
+            or pd.isna(with_details):
+        return "—"
+    return f"{with_details / tracked * 100:.1f}% of the catalog"

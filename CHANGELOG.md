@@ -10,6 +10,13 @@ This file records user-visible changes to the Steam data pipeline.
   overdue sources and failing checks, in plain words. When all is well it
   says "Nothing needs attention." The Freshness tab lists failing sources
   first and uses friendly source names (for example "Review summaries").
+- Overview's warning banner now says what is wrong, for example "Review
+  summaries overdue. Other data is fresh.", and links to Pipeline's
+  "Needs attention" list. It stays hidden when nothing needs attention.
+- Overview shows when players were last measured: "Latest player snapshot"
+  under the title, and the run time on the "Most played right now" card.
+- The "With Store details" figure on Overview shows its share of the
+  catalog (for example "12.3% of the catalog").
 
 ## v1.5.5 — 2026-12-19
 
