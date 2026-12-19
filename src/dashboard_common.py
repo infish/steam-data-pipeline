@@ -160,7 +160,13 @@ def latest_runs():
     """The latest run of every current job, newest first."""
     return cached_read_sql(f"""
         SELECT runs.run_id, runs.job_name, runs.status, runs.rows_loaded,
-               runs.started_at, runs.finished_at, runs.warning_message
+               runs.started_at, runs.finished_at, runs.warning_message,
+               runs.error_message,
+               (SELECT failed.step FROM run_steps AS failed
+                WHERE failed.run_id = runs.run_id
+                  AND failed.status = 'failed'
+                ORDER BY failed.position DESC
+                LIMIT 1) AS failed_step
         FROM pipeline_runs AS runs
         JOIN (
             SELECT job_name, MAX(run_id) AS run_id

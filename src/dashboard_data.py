@@ -398,11 +398,34 @@ def _text(value):
     return str(value)
 
 
+def short_error(text, limit=160):
+    """The first line of an error, cut to limit characters with "…"."""
+    first = _text(text).strip().splitlines()[0] if _text(text).strip() else ""
+    first = first.rstrip(". ")
+
+    return first if len(first) <= limit else first[:limit].rstrip() + "…"
+
+
+def failed_step_name(steps):
+    """The innermost failed step of a run (run_steps rows), or None.
+
+    A step's parents open before it and fail with it, so the failed step
+    with the highest position is the one where the error happened.
+    """
+    failed = steps[steps["status"] == "failed"]
+
+    if failed.empty:
+        return None
+
+    return failed.sort_values("position")["step"].iloc[-1]
+
+
 def attention_items(runs, checks, late_fn, now):
     """What needs attention on Pipeline, most serious first.
 
     runs: the latest run of each job (latest_runs()), with job_name, status,
-        finished_at, warning_message and run_id.
+        finished_at, warning_message and run_id, and optionally
+        error_message and failed_step.
     checks: the current result of each data check (current_check_results()).
     late_fn: is_late(job_name, finished_at, now).
 
@@ -427,9 +450,15 @@ def attention_items(runs, checks, late_fn, now):
         finished = time_ago(run.finished_at, now)
 
         if run.status == "FAILED":
+            error = short_error(getattr(run, "error_message", None))
+            step = _text(getattr(run, "failed_step", None))
+            where = f" at `{step}`" if step else ""
             failed.append(item(
                 "failed", f"`{job}` failed",
-                f"Run {run.run_id} failed; it finished {finished}.",
+                f"Run {run.run_id} failed{where}: {error}. "
+                f"It finished {finished}."
+                if error else
+                f"Run {run.run_id} failed{where}; it finished {finished}.",
             ))
             listed_jobs.add(job)
         elif late_fn(job, run.finished_at, now):
