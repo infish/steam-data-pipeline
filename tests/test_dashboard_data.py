@@ -21,6 +21,7 @@ from dashboard_data import (
     request_budget_usage,
     review_mood,
     source_label,
+    top_movers,
     weekly_pattern,
     with_missing_days,
 )
@@ -667,3 +668,49 @@ class CatalogShareTextTests(unittest.TestCase):
     def test_catalog_share_text_empty_catalog(self):
         self.assertEqual(catalog_share_text(0, 0), "—")
         self.assertEqual(catalog_share_text(None, None), "—")
+
+
+def movers(prior_peaks, changes):
+    return pd.DataFrame({
+        "name": [f"Game {i}" for i in range(len(changes))],
+        "peak_players": [5000] * len(changes),
+        "prior_peak": prior_peaks,
+        "peak_change_pct_wow": changes,
+        "observation_date": ["2026-12-19"] * len(changes),
+    })
+
+
+class TopMoversTests(unittest.TestCase):
+
+    def test_top_movers_drops_small_and_missing_prior_peaks(self):
+        shown, compared = top_movers(movers(
+            [50, 1999, 2000, 20000, None, 0],
+            [3000, 500, 10, -40, 80, 90],
+        ))
+
+        self.assertEqual(list(shown["name"]), ["Game 3", "Game 2"])
+        self.assertEqual(list(shown["peak_change_pct_wow"]), [-40, 10])
+        self.assertEqual(compared, 2)
+
+    def test_top_movers_keeps_the_largest_moves_up_to_the_limit(self):
+        changes = [(-1) ** i * (i + 1) for i in range(20)]
+        shown, compared = top_movers(movers([3000] * 20, changes), limit=15)
+
+        self.assertEqual(len(shown), 15)
+        self.assertEqual(compared, 20)
+        self.assertEqual(
+            sorted(shown["peak_change_pct_wow"].abs()), list(range(6, 21))
+        )
+        self.assertTrue(shown["peak_change_pct_wow"].is_monotonic_increasing)
+
+    def test_top_movers_empty(self):
+        shown, compared = top_movers(movers([], []))
+
+        self.assertTrue(shown.empty)
+        self.assertEqual(compared, 0)
+
+    def test_top_movers_all_filtered_out(self):
+        shown, compared = top_movers(movers([None, 0, 100], [5, 6, 7]))
+
+        self.assertTrue(shown.empty)
+        self.assertEqual(compared, 0)

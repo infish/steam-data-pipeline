@@ -18,6 +18,13 @@ This file records user-visible changes to the Steam data pipeline.
 - The "With Store details" figure on Overview shows its share of the
   catalog (for example "12.3% of the catalog").
 
+### Changed
+
+- Overview's "Biggest moves this week" only compares games that had a
+  daily peak of at least 2,000 players a week earlier, so a tiny game going
+  from 30 to 900 players no longer tops the chart. The caption says how
+  many games were compared.
+
 ## v1.5.5 — 2026-12-19
 
 ### Fixed

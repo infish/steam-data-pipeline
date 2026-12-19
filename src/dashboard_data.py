@@ -227,6 +227,31 @@ def rank_moves(leaderboard):
     return moved, newcomers
 
 
+# Biggest moves only compares games with at least this daily peak a week
+# earlier, so a jump from 30 to 900 players does not top the chart.
+MOVERS_MIN_PRIOR_PEAK = 2000
+
+
+def top_movers(movers, min_prior_peak=MOVERS_MIN_PRIOR_PEAK, limit=15):
+    """The biggest week-over-week moves among games that were not tiny.
+
+    movers: one day's rows with `name`, `peak_players`, `prior_peak` (the
+    daily peak a week earlier), `peak_change_pct_wow` and
+    `observation_date`. A game going from 30 to 900 players is a +2,900%
+    "move" that says little, so rows whose prior peak is missing, 0 or
+    below `min_prior_peak` are dropped. Returns (shown, compared): the
+    `limit` largest moves by size, sorted ascending by change for the bar
+    chart, and how many games were left to compare after the filter.
+    """
+    prior = pd.to_numeric(movers["prior_peak"], errors="coerce")
+    eligible = movers[prior.notna() & (prior > 0) & (prior >= min_prior_peak)]
+    biggest = eligible.reindex(
+        eligible["peak_change_pct_wow"].abs()
+        .sort_values(ascending=False).index
+    ).head(limit)
+    return biggest.sort_values("peak_change_pct_wow"), len(eligible)
+
+
 def review_mood(changes, min_new_reviews=100):
     """How a game's recent reviews compare with its lifetime share.
 

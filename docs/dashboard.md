@@ -54,7 +54,7 @@ meaning and nothing where it is decoration.
 
 | Page | Shows |
 | --- | --- |
-| Overview | a banner naming what is overdue or needs attention (hidden when all is well), with a link to Pipeline; when players were last measured; players right now (Valve) with the change since the previous hour, games in the catalog, games with Store details and their share of the catalog, sources fresh; most played now; biggest week-over-week moves; links to the other pages |
+| Overview | a banner naming what is overdue or needs attention (hidden when all is well), with a link to Pipeline; when players were last measured; players right now (Valve) with the change since the previous hour, games in the catalog, games with Store details and their share of the catalog, sources fresh; most played now; biggest week-over-week moves (only games with a daily peak of at least 2,000 players a week earlier); links to the other pages |
 | Game detail | Store attributes and SteamSpy tags; daily peak, average and 7-day average players with patch-notes markers; top-100 rank; hourly players and the hour the game is usually busiest; review sentiment drift and monthly review history; price history as a step chart |
 | Market explorer | genre and tag summaries, release-year groups, free versus paid |
 | Trends | Steam activity (players in the top-100 games hour by hour, a typical week as a weekday-by-hour heatmap, the hour each game usually peaks); top-100 climbers, fallers and newcomers; the share of games on sale each day and the deepest discounts; review mood (recent reviews against the lifetime share); players in the week after an update |
