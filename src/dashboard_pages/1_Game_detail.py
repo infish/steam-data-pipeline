@@ -14,6 +14,7 @@ from dashboard_common import (
 )
 from dashboard_data import (
     build_measurement_series,
+    latest_share_text,
     latest_values_identical,
     price_steps,
     with_missing_days,
@@ -175,8 +176,7 @@ rank.metric(
 )
 share.metric(
     "Positive",
-    f"{reviews.iloc[-1]['positive_share_lifetime']:.1f}%"
-    if not reviews.empty else "N/A",
+    latest_share_text(reviews),
     delta=(
         f"{reviews.iloc[-1]['sentiment_drift_points']:+.1f} pts, 30 d"
         if not reviews.empty

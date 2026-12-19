@@ -7,7 +7,11 @@ from api.steam_api import API_INTERVALS
 from dashboard_common import REQUEST_BUDGET, REQUEST_PERIODS
 from dashboard_data import (
     build_measurement_series,
+    comparable_player_change,
+    job_health,
+    latest_share_text,
     latest_values_identical,
+    percent_or_dash,
     price_steps,
     rank_moves,
     request_budget_usage,
@@ -283,6 +287,166 @@ class TrendsDataTests(unittest.TestCase):
         self.assertAlmostEqual(row.recent_share, 95.0)
         self.assertAlmostEqual(row.lifetime_share, 1090 / 1200 * 100)
         self.assertGreater(row.mood_points, 0)
+
+
+class ReviewShareTextTests(unittest.TestCase):
+
+    def test_percent_or_dash(self):
+        self.assertEqual(percent_or_dash(None), "—")
+        self.assertEqual(percent_or_dash(float("nan")), "—")
+        self.assertEqual(percent_or_dash(pd.NA), "—")
+        self.assertEqual(percent_or_dash(0.0), "0.0%")
+        self.assertEqual(percent_or_dash(85.74), "85.7%")
+        self.assertEqual(percent_or_dash(100), "100.0%")
+
+    def test_latest_share_text_without_reviews(self):
+        self.assertEqual(latest_share_text(pd.DataFrame()), "—")
+
+    def test_older_numeric_then_newer_null_shows_dash(self):
+        reviews = pd.DataFrame({
+            "observation_date": pd.to_datetime(["2026-12-17", "2026-12-18"]),
+            "positive_share_lifetime": [85.0, None],
+        })
+
+        # Never the older 85.0%, never "nan%".
+        self.assertEqual(latest_share_text(reviews), "—")
+
+    def test_older_null_then_newer_numeric_shows_newer(self):
+        reviews = pd.DataFrame({
+            "observation_date": pd.to_datetime(["2026-12-17", "2026-12-18"]),
+            "positive_share_lifetime": [None, 72.4],
+        })
+
+        self.assertEqual(latest_share_text(reviews), "72.4%")
+
+
+def player_run(appids, players, measured_at):
+    return pd.DataFrame({
+        "appid": list(appids),
+        "current_players": [players] * len(appids),
+        "measured_at": [pd.Timestamp(measured_at)] * len(appids),
+    })
+
+
+TRACKED = (10, 20, 30)
+
+
+class ComparablePlayerChangeTests(unittest.TestCase):
+
+    def test_same_games_one_hour_apart(self):
+        previous = player_run(range(100), 1000, "2026-12-19 10:00")
+        latest = player_run(range(100), 1010, "2026-12-19 11:00")
+
+        self.assertEqual(
+            comparable_player_change(latest, previous), (1000, 100)
+        )
+
+    def test_chart_outage_gives_no_change(self):
+        previous = player_run(range(100), 1000, "2026-12-19 10:00")
+        latest = player_run(TRACKED, 1000, "2026-12-19 11:00")
+
+        self.assertEqual(
+            comparable_player_change(latest, previous), (None, 3)
+        )
+
+    def test_skipped_hours_give_no_change(self):
+        previous = player_run(range(100), 1000, "2026-12-19 08:00")
+        latest = player_run(range(100), 1010, "2026-12-19 11:00")
+
+        change, _ = comparable_player_change(latest, previous)
+        self.assertIsNone(change)
+
+    def test_runs_too_close_give_no_change(self):
+        previous = player_run(range(100), 1000, "2026-12-19 10:40")
+        latest = player_run(range(100), 1010, "2026-12-19 11:00")
+
+        change, _ = comparable_player_change(latest, previous)
+        self.assertIsNone(change)
+
+    def test_two_partial_runs_give_no_change(self):
+        # Two chart outages in a row: identical 3-game runs overlap 100%.
+        previous = player_run(TRACKED, 1000, "2026-12-19 10:00")
+        latest = player_run(TRACKED, 1010, "2026-12-19 11:00")
+
+        self.assertEqual(
+            comparable_player_change(latest, previous), (None, 3)
+        )
+
+    def test_small_churn_is_compared_on_common_games(self):
+        previous = player_run(range(100), 1000, "2026-12-19 10:00")
+        latest = player_run(
+            list(range(98)) + [500, 501], 1010, "2026-12-19 11:00"
+        )
+
+        self.assertEqual(
+            comparable_player_change(latest, previous), (98 * 10, 98)
+        )
+
+    def test_no_previous_run(self):
+        latest = player_run(range(100), 1010, "2026-12-19 11:00")
+        empty = latest.iloc[0:0]
+
+        self.assertEqual(comparable_player_change(latest, empty), (None, 0))
+
+
+JOBS = ("catalog_daily", "players_hourly", "refresh_hourly", "reviews_daily")
+HEALTH_NOW = datetime(2026, 12, 19, 12, 0)
+
+
+def job_runs(rows):
+    return pd.DataFrame(
+        rows, columns=["job_name", "status", "warning_message", "finished_at"]
+    )
+
+
+def late_after_hours(limits):
+    def late(job_name, finished_at, now):
+        hours_ago = (now - finished_at).total_seconds() / 3600
+        return hours_ago > limits[job_name]
+    return late
+
+
+LATE = late_after_hours({
+    "catalog_daily": 36, "players_hourly": 1.5,
+    "refresh_hourly": 1.5, "reviews_daily": 36,
+})
+
+
+class JobHealthTests(unittest.TestCase):
+
+    def test_job_health_counts_missing_jobs(self):
+        runs = job_runs([
+            ("players_hourly", "SUCCESS", None, datetime(2026, 12, 19, 11, 30)),
+        ])
+
+        self.assertEqual(job_health(runs, JOBS, LATE, HEALTH_NOW), (1, 4))
+
+    def test_job_health_without_runs(self):
+        self.assertEqual(
+            job_health(job_runs([]), JOBS, LATE, HEALTH_NOW), (0, 4)
+        )
+
+    def test_job_health_late_success_is_not_healthy(self):
+        recent = datetime(2026, 12, 19, 11, 30)
+        runs = job_runs([
+            ("catalog_daily", "SUCCESS", None, datetime(2026, 12, 17, 20, 0)),
+            ("players_hourly", "SUCCESS", None, recent),
+            ("refresh_hourly", "SUCCESS", None, recent),
+            ("reviews_daily", "SUCCESS", None, recent),
+        ])
+
+        self.assertEqual(job_health(runs, JOBS, LATE, HEALTH_NOW), (3, 4))
+
+    def test_job_health_warning_is_not_healthy(self):
+        recent = datetime(2026, 12, 19, 11, 30)
+        runs = job_runs([
+            ("catalog_daily", "SUCCESS", "x", recent),
+            ("players_hourly", "SUCCESS", "", recent),
+            ("refresh_hourly", "FAILED", None, recent),
+            ("reviews_daily", "SUCCESS", None, recent),
+        ])
+
+        self.assertEqual(job_health(runs, JOBS, LATE, HEALTH_NOW), (2, 4))
 
 
 if __name__ == "__main__":

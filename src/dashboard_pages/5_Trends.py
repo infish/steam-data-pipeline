@@ -302,16 +302,18 @@ with sales_tab:
         st.info("Sales appear after the first daily price checks.")
     else:
         sales["share"] = sales["on_sale"] / sales["priced"] * 100
-        today = sales.iloc[-1]
+        last_day = sales.iloc[-1]
+        close = f"At the {pd.Timestamp(last_day['day']):%d %b %Y} close (UTC)"
 
         now, deepest_day, discount = st.columns(3)
         now.metric(
-            "On sale now", f"{int(today['on_sale']):,}", border=True,
-            delta=f"{today['share']:.0f}% of priced games",
+            "On sale at last close", f"{int(last_day['on_sale']):,}",
+            border=True,
+            delta=f"{last_day['share']:.0f}% of priced games",
             delta_color="off",
-            help=f"{today['share']:.0f}% of the {int(today['priced']):,} "
-                 "priced catalog games, US Store, at the latest daily "
-                 "check.",
+            help=f"{close}, US Store: {last_day['share']:.0f}% of the "
+                 f"{int(last_day['priced']):,} priced catalog games were on "
+                 "sale. Prices are checked once a day.",
         )
         top_day = sales.loc[sales["share"].idxmax()]
         deepest_day.metric(
@@ -321,11 +323,11 @@ with sales_tab:
                  "priced games on sale, the most since price history began.",
         )
         discount.metric(
-            "Average discount now",
-            f"{today['avg_discount']:.0f}%"
-            if pd.notna(today["avg_discount"]) else "N/A",
+            "Average discount at last close",
+            f"{last_day['avg_discount']:.0f}%"
+            if pd.notna(last_day["avg_discount"]) else "N/A",
             border=True,
-            help="Mean discount of the games on sale, US Store.",
+            help=f"{close}, US Store: mean discount of the games on sale.",
         )
 
         with card(

@@ -250,3 +250,96 @@ def review_mood(changes, min_new_reviews=100):
     )
     frame["mood_points"] = frame["recent_share"] - frame["lifetime_share"]
     return frame
+
+
+def percent_or_dash(value):
+    """Format a share as "85.7%", or "—" when it is missing."""
+    if value is None or pd.isna(value):
+        return "—"
+    return f"{float(value):.1f}%"
+
+
+def latest_share_text(reviews):
+    """Lifetime positive share of the newest review row, or "—".
+
+    Uses only the newest row: an older number is not shown in place of a
+    newer NULL (for example a game whose reviews dropped to zero).
+    """
+    if reviews.empty:
+        return "—"
+    return percent_or_dash(reviews.iloc[-1]["positive_share_lifetime"])
+
+
+def comparable_player_change(latest, previous, min_gap_minutes=30,
+                             max_gap_minutes=90, min_overlap=0.9,
+                             min_games=50):
+    """Players change between two hourly runs, over the games in both.
+
+    latest, previous: one run each, with appid, current_players and
+    measured_at; previous may be empty.
+
+    Returns (change, games_compared). change is None, so no "vs previous
+    hour" is shown, when there is no previous run, when the runs are not
+    about an hour apart, when either run is a partial fallback (fewer than
+    min_games games, e.g. only the tracked games because Valve's chart
+    failed), or when too few games appear in both runs.
+    """
+    if previous.empty or latest.empty:
+        return None, 0
+
+    both = latest[["appid", "current_players"]].merge(
+        previous[["appid", "current_players"]],
+        on="appid",
+        suffixes=("_latest", "_previous"),
+    )
+    compared = len(both)
+
+    gap = latest["measured_at"].max() - previous["measured_at"].max()
+    gap_minutes = gap.total_seconds() / 60
+    latest_games = latest["appid"].nunique()
+    previous_games = previous["appid"].nunique()
+
+    if not min_gap_minutes <= gap_minutes <= max_gap_minutes:
+        return None, compared
+    if min(latest_games, previous_games) < min_games:
+        return None, compared
+    if compared < min_overlap * max(latest_games, previous_games):
+        return None, compared
+
+    change = int(
+        both["current_players_latest"].sum()
+        - both["current_players_previous"].sum()
+    )
+    return change, compared
+
+
+def job_health(runs, expected_jobs, late_fn, now):
+    """Count healthy jobs out of all expected jobs.
+
+    runs: the latest run of each job (newest first), with job_name, status,
+        warning_message and finished_at.
+    A job is healthy when its latest run succeeded, has no warning text and
+    is not late by late_fn(job_name, finished_at, now). A job with no run
+    counts as not healthy. Returns (healthy, len(expected_jobs)).
+    """
+    latest = runs.drop_duplicates("job_name").set_index("job_name")
+    healthy = 0
+
+    for job in expected_jobs:
+        if job not in latest.index:
+            continue
+
+        run = latest.loc[job]
+        warning = run["warning_message"]
+        has_warning = (
+            warning is not None and not pd.isna(warning) and warning != ""
+        )
+
+        if (
+            run["status"] == "SUCCESS"
+            and not has_warning
+            and not late_fn(job, run["finished_at"], now)
+        ):
+            healthy += 1
+
+    return healthy, len(expected_jobs)
