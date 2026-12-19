@@ -7,7 +7,9 @@ from api.steam_api import API_INTERVALS
 from dashboard_common import REQUEST_BUDGET, REQUEST_PERIODS
 from dashboard_style import is_late
 from dashboard_data import (
+    attention_headline,
     attention_items,
+    catalog_share_text,
     build_measurement_series,
     comparable_player_change,
     job_health,
@@ -599,3 +601,69 @@ class AttentionItemsTests(unittest.TestCase):
         self.assertEqual(items[0]["level"], "failing")
         self.assertEqual(items[0]["title"], "Check duplicate_rows failing")
         self.assertEqual(items[0]["detail"], "raw_api_responses")
+
+
+def overdue(label, source):
+    return {"level": "failing", "title": f"{label} overdue",
+            "detail": "", "source": source}
+
+
+def late(job):
+    return {"level": "late", "title": f"`{job}` is late", "detail": "",
+            "source": None}
+
+
+class AttentionHeadlineTests(unittest.TestCase):
+
+    def test_attention_headline_nothing_to_say(self):
+        self.assertIsNone(attention_headline([]))
+
+    def test_attention_headline_one_overdue_source_only(self):
+        self.assertEqual(
+            attention_headline([
+                overdue("Review summaries", "steam_review_summary"),
+            ]),
+            "Review summaries overdue. Other data is fresh.",
+        )
+
+    def test_attention_headline_two_overdue_sources_and_a_late_job(self):
+        self.assertEqual(
+            attention_headline([
+                late("reviews_daily"),
+                overdue("Review summaries", "steam_review_summary"),
+                overdue("Store prices", "store_prices"),
+            ]),
+            "Review summaries and Store prices overdue.",
+        )
+
+    def test_attention_headline_three_overdue_sources(self):
+        self.assertEqual(
+            attention_headline([
+                overdue("Review summaries", "steam_review_summary"),
+                overdue("Store prices", "store_prices"),
+                overdue("Game updates", "steam_news"),
+            ]),
+            "Review summaries, Store prices and Game updates overdue. "
+            "Other data is fresh.",
+        )
+
+    def test_attention_headline_counts_items_without_overdue_sources(self):
+        self.assertEqual(attention_headline([late("reviews_daily")]),
+                         "1 thing needs attention.")
+        self.assertEqual(
+            attention_headline([late("reviews_daily"),
+                                late("players_hourly")]),
+            "2 things need attention.",
+        )
+
+
+class CatalogShareTextTests(unittest.TestCase):
+
+    def test_catalog_share_text(self):
+        self.assertEqual(catalog_share_text(123, 1000),
+                         "12.3% of the catalog")
+        self.assertEqual(catalog_share_text(0, 1000), "0.0% of the catalog")
+
+    def test_catalog_share_text_empty_catalog(self):
+        self.assertEqual(catalog_share_text(0, 0), "—")
+        self.assertEqual(catalog_share_text(None, None), "—")
