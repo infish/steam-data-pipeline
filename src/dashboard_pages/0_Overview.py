@@ -18,7 +18,9 @@ from dashboard_data import (
     attention_headline,
     attention_items,
     catalog_share_text,
+    MOVERS_MIN_PRIOR_PEAK,
     comparable_player_change,
+    top_movers,
 )
 from dashboard_style import (
     card,
@@ -201,13 +203,22 @@ with right:
         "Daily peak players compared with the same day a week earlier."
     ):
         movers = cached_read_sql("""
-            SELECT name, peak_players, peak_change_pct_wow, observation_date
-            FROM mart_player_trends
-            WHERE observation_date = (
+            SELECT trends.name, trends.peak_players,
+                   previous.peak_players AS prior_peak,
+                   trends.peak_change_pct_wow, trends.observation_date
+            FROM mart_player_trends AS trends
+            LEFT JOIN mart_player_trends AS previous
+              ON previous.appid = trends.appid
+             AND previous.observation_date
+                 = trends.observation_date - INTERVAL 7 DAY
+            WHERE trends.observation_date = (
                 SELECT MAX(observation_date) FROM mart_player_trends
             )
-              AND peak_change_pct_wow IS NOT NULL
+              AND trends.peak_change_pct_wow IS NOT NULL
         """)
+        compared = 0
+        if not movers.empty:
+            movers, compared = top_movers(movers)
 
         if movers.empty:
             st.info(
@@ -216,14 +227,6 @@ with right:
             )
         else:
             t = tokens()
-            movers = (
-                movers.reindex(
-                    movers["peak_change_pct_wow"].abs()
-                    .sort_values(ascending=False).index
-                )
-                .head(15)
-                .sort_values("peak_change_pct_wow")
-            )
             figure = go.Figure(go.Bar(
                 x=movers["peak_change_pct_wow"],
                 y=movers["name"],
@@ -244,9 +247,12 @@ with right:
                                 zerolinecolor=t.axis, ticksuffix="%")
             show(figure)
             st.caption(
-                f"UTC day {movers['observation_date'].max()}. Blue: rose; "
-                "red: fell."
+                f"Daily peak, UTC day {movers['observation_date'].max()} vs "
+                "a week earlier. Only games with a prior peak of at least "
+                f"{MOVERS_MIN_PRIOR_PEAK:,} players. {compared:,} games "
+                "compared."
             )
+            st.caption("Blue: rose; red: fell.")
 
 st.markdown("#### Explore further")
 links = st.columns(5)

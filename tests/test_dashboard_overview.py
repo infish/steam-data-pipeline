@@ -46,8 +46,13 @@ OVERDUE = ("freshness", "steam_review_summary", "fail", "39.0 h",
            "newest success younger than 36 h")
 
 
-def fake_read_sql(current_checks, games_tracked=1000, games_with_details=123):
+def fake_read_sql(current_checks, games_tracked=1000, games_with_details=123,
+                  weekly_movers=None):
     def read_sql(query, params=()):
+        if "prior_peak" in query:
+            if weekly_movers is None:
+                return pd.DataFrame()
+            return weekly_movers
         if "JOIN (\n            SELECT job_name, MAX(run_id)" in query:
             return healthy_runs()
         if "FROM data_quality_results AS results" in query \
@@ -146,6 +151,39 @@ class OverviewTests(unittest.TestCase):
 
         self.assertEqual(len(app.exception), 0)
         self.assertEqual(details.delta, "—")
+
+
+    def test_biggest_moves_skips_games_below_2000_prior_peak(self):
+        weekly = pd.DataFrame({
+            "name": ["Tiny game", "Big game", "Mid game"],
+            "peak_players": [900, 30000, 2500],
+            "prior_peak": [30, 25000, 2000],
+            "peak_change_pct_wow": [2900.0, 20.0, 25.0],
+            "observation_date": ["2026-12-18"] * 3,
+        })
+        app = self.run_page(checks(FRESH), weekly_movers=weekly)
+        captions = [c.value for c in app.caption]
+
+        self.assertEqual(len(app.exception), 0)
+        self.assertIn(
+            "Daily peak, UTC day 2026-12-18 vs a week earlier. Only games "
+            "with a prior peak of at least 2,000 players. 2 games compared.",
+            captions,
+        )
+        self.assertIn("Blue: rose; red: fell.", captions)
+
+    def test_biggest_moves_with_only_small_games_keeps_waiting_message(self):
+        weekly = pd.DataFrame({
+            "name": ["Tiny game"],
+            "peak_players": [900],
+            "prior_peak": [30],
+            "peak_change_pct_wow": [2900.0],
+            "observation_date": ["2026-12-18"],
+        })
+        app = self.run_page(checks(FRESH), weekly_movers=weekly)
+
+        self.assertEqual(len(app.exception), 0)
+        self.assertTrue(any("eight days" in i.value for i in app.info))
 
 
 if __name__ == "__main__":
