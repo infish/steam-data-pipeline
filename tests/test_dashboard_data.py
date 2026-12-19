@@ -7,6 +7,7 @@ from api.steam_api import API_INTERVALS
 from dashboard_common import REQUEST_BUDGET, REQUEST_PERIODS
 from dashboard_data import (
     build_measurement_series,
+    comparable_player_change,
     latest_share_text,
     latest_values_identical,
     percent_or_dash,
@@ -316,6 +317,75 @@ class ReviewShareTextTests(unittest.TestCase):
         })
 
         self.assertEqual(latest_share_text(reviews), "72.4%")
+
+
+def player_run(appids, players, measured_at):
+    return pd.DataFrame({
+        "appid": list(appids),
+        "current_players": [players] * len(appids),
+        "measured_at": [pd.Timestamp(measured_at)] * len(appids),
+    })
+
+
+TRACKED = (10, 20, 30)
+
+
+class ComparablePlayerChangeTests(unittest.TestCase):
+
+    def test_same_games_one_hour_apart(self):
+        previous = player_run(range(100), 1000, "2026-12-19 10:00")
+        latest = player_run(range(100), 1010, "2026-12-19 11:00")
+
+        self.assertEqual(
+            comparable_player_change(latest, previous), (1000, 100)
+        )
+
+    def test_chart_outage_gives_no_change(self):
+        previous = player_run(range(100), 1000, "2026-12-19 10:00")
+        latest = player_run(TRACKED, 1000, "2026-12-19 11:00")
+
+        self.assertEqual(
+            comparable_player_change(latest, previous), (None, 3)
+        )
+
+    def test_skipped_hours_give_no_change(self):
+        previous = player_run(range(100), 1000, "2026-12-19 08:00")
+        latest = player_run(range(100), 1010, "2026-12-19 11:00")
+
+        change, _ = comparable_player_change(latest, previous)
+        self.assertIsNone(change)
+
+    def test_runs_too_close_give_no_change(self):
+        previous = player_run(range(100), 1000, "2026-12-19 10:40")
+        latest = player_run(range(100), 1010, "2026-12-19 11:00")
+
+        change, _ = comparable_player_change(latest, previous)
+        self.assertIsNone(change)
+
+    def test_two_partial_runs_give_no_change(self):
+        # Two chart outages in a row: identical 3-game runs overlap 100%.
+        previous = player_run(TRACKED, 1000, "2026-12-19 10:00")
+        latest = player_run(TRACKED, 1010, "2026-12-19 11:00")
+
+        self.assertEqual(
+            comparable_player_change(latest, previous), (None, 3)
+        )
+
+    def test_small_churn_is_compared_on_common_games(self):
+        previous = player_run(range(100), 1000, "2026-12-19 10:00")
+        latest = player_run(
+            list(range(98)) + [500, 501], 1010, "2026-12-19 11:00"
+        )
+
+        self.assertEqual(
+            comparable_player_change(latest, previous), (98 * 10, 98)
+        )
+
+    def test_no_previous_run(self):
+        latest = player_run(range(100), 1010, "2026-12-19 11:00")
+        empty = latest.iloc[0:0]
+
+        self.assertEqual(comparable_player_change(latest, empty), (None, 0))
 
 
 if __name__ == "__main__":

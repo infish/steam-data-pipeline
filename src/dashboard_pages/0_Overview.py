@@ -1,5 +1,6 @@
 """Overview: what players are doing now, what moved, and where to go next."""
 
+import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
@@ -11,6 +12,7 @@ from dashboard_common import (
     latest_runs,
     show_run_warnings,
 )
+from dashboard_data import comparable_player_change
 from dashboard_style import (
     card,
     compact,
@@ -41,25 +43,32 @@ if runs.empty:
 show_run_warnings(runs)
 
 kpis = cached_read_sql("""
-    WITH player_runs AS (
-        SELECT DISTINCT run_id FROM player_observations
-        ORDER BY run_id DESC LIMIT 2
+    WITH latest_run AS (
+        SELECT MAX(run_id) AS run_id FROM player_observations
     )
     SELECT
         (SELECT COUNT(*) FROM games) AS games_tracked,
         (SELECT COUNT(*) FROM game_details) AS games_with_details,
         (SELECT SUM(current_players) FROM player_observations
-         WHERE run_id = (SELECT MAX(run_id) FROM player_runs))
+         WHERE run_id = (SELECT run_id FROM latest_run))
             AS players_now,
-        (SELECT SUM(current_players) FROM player_observations
-         WHERE run_id = (SELECT MIN(run_id) FROM player_runs)
-           AND (SELECT COUNT(*) FROM player_runs) = 2)
-            AS players_before,
         (SELECT MAX(COALESCE(source_measured_at, collected_at))
          FROM player_observations
-         WHERE run_id = (SELECT MAX(run_id) FROM player_runs))
+         WHERE run_id = (SELECT run_id FROM latest_run))
             AS players_measured_at
 """).iloc[0]
+player_runs = cached_read_sql("""
+    SELECT observations.run_id, observations.appid,
+           observations.current_players,
+           COALESCE(observations.source_measured_at,
+                    observations.collected_at) AS measured_at
+    FROM player_observations AS observations
+    JOIN (
+        SELECT DISTINCT run_id FROM player_observations
+        ORDER BY run_id DESC LIMIT 2
+    ) AS latest_two
+        ON latest_two.run_id = observations.run_id
+""")
 freshness = cached_read_sql("""
     SELECT results.status
     FROM data_quality_results AS results
@@ -74,10 +83,21 @@ freshness = cached_read_sql("""
 
 players, games, details, sources = st.columns(4)
 delta = None
+compared_note = ""
 
-if kpis["players_now"] and kpis["players_before"]:
-    change = int(kpis["players_now"] - kpis["players_before"])
-    delta = f"{change:+,} vs previous hour"
+if not player_runs.empty:
+    player_runs["measured_at"] = pd.to_datetime(player_runs["measured_at"])
+    latest_run_id = player_runs["run_id"].max()
+    change, compared = comparable_player_change(
+        player_runs[player_runs["run_id"] == latest_run_id],
+        player_runs[player_runs["run_id"] != latest_run_id],
+    )
+
+    if change is not None:
+        delta = f"{change:+,} vs previous hour"
+        compared_note = (
+            f" Change compares the {compared} games in both runs."
+        )
 
 players.metric(
     "Players right now",
@@ -89,6 +109,7 @@ players.metric(
         "current-player counts for the catalog games in the latest hourly "
         "run, measured at "
         f"{format_prague_time(kpis['players_measured_at'])}."
+        f"{compared_note}"
     ),
 )
 games.metric(

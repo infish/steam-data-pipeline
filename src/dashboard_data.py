@@ -268,3 +268,46 @@ def latest_share_text(reviews):
     if reviews.empty:
         return "—"
     return percent_or_dash(reviews.iloc[-1]["positive_share_lifetime"])
+
+
+def comparable_player_change(latest, previous, min_gap_minutes=30,
+                             max_gap_minutes=90, min_overlap=0.9,
+                             min_games=50):
+    """Players change between two hourly runs, over the games in both.
+
+    latest, previous: one run each, with appid, current_players and
+    measured_at; previous may be empty.
+
+    Returns (change, games_compared). change is None, so no "vs previous
+    hour" is shown, when there is no previous run, when the runs are not
+    about an hour apart, when either run is a partial fallback (fewer than
+    min_games games, e.g. only the tracked games because Valve's chart
+    failed), or when too few games appear in both runs.
+    """
+    if previous.empty or latest.empty:
+        return None, 0
+
+    both = latest[["appid", "current_players"]].merge(
+        previous[["appid", "current_players"]],
+        on="appid",
+        suffixes=("_latest", "_previous"),
+    )
+    compared = len(both)
+
+    gap = latest["measured_at"].max() - previous["measured_at"].max()
+    gap_minutes = gap.total_seconds() / 60
+    latest_games = latest["appid"].nunique()
+    previous_games = previous["appid"].nunique()
+
+    if not min_gap_minutes <= gap_minutes <= max_gap_minutes:
+        return None, compared
+    if min(latest_games, previous_games) < min_games:
+        return None, compared
+    if compared < min_overlap * max(latest_games, previous_games):
+        return None, compared
+
+    change = int(
+        both["current_players_latest"].sum()
+        - both["current_players_previous"].sum()
+    )
+    return change, compared
