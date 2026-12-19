@@ -185,6 +185,33 @@ class OverviewTests(unittest.TestCase):
         self.assertEqual(len(app.exception), 0)
         self.assertTrue(any("eight days" in i.value for i in app.info))
 
+    def test_most_played_has_exact_values(self):
+        app = self.run_page(checks(FRESH))
+
+        self.assertEqual([e.label for e in app.expander],
+                         ["Show exact values"])
+        table = app.dataframe[0].value
+        self.assertEqual(list(table.columns), ["Rank", "Game", "Players"])
+        self.assertEqual(table["Game"].tolist(), ["Game A", "Game B"])
+
+    def test_biggest_moves_has_exact_values(self):
+        weekly = pd.DataFrame({
+            "name": ["Big game", "Mid game"],
+            "peak_players": [30000, 2500],
+            "prior_peak": [25000, 2000],
+            "peak_change_pct_wow": [20.0, 25.0],
+            "observation_date": ["2026-12-18"] * 2,
+        })
+        app = self.run_page(checks(FRESH), weekly_movers=weekly)
+
+        self.assertEqual(len(app.exception), 0)
+        self.assertEqual(len(app.expander), 2)
+        table = app.dataframe[1].value
+        self.assertEqual(list(table.columns),
+                         ["Game", "Peak", "Prior peak", "Change"])
+        # Biggest rise first, biggest fall last.
+        self.assertEqual(table["Game"].tolist(), ["Mid game", "Big game"])
+
 
 if __name__ == "__main__":
     unittest.main()

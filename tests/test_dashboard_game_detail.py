@@ -1,0 +1,121 @@
+import unittest
+from datetime import date, datetime
+from unittest.mock import patch
+
+import pandas as pd
+import streamlit as st
+from streamlit.testing.v1 import AppTest
+
+import dashboard_common
+
+PLAYERS_MEASURED = datetime(2026, 12, 19, 16, 37)  # 17:37 in Prague.
+REVIEWS_COLLECTED = datetime(2026, 12, 19, 5, 10)  # 06:10 in Prague.
+
+
+def daily_with_a_gap():
+    # 2026-12-02 is missing: no data that UTC day.
+    return pd.DataFrame({
+        "observation_date": [date(2026, 12, 1), date(2026, 12, 3)],
+        "peak_players": [1000, 3000],
+        "avg_players": [800.0, 2500.0],
+        "avg_players_7d": [800.0, 1650.0],
+        "best_rank": [None, None],
+        "peak_change_pct_wow": [None, None],
+    })
+
+
+def fake_read_sql(review_time=REVIEWS_COLLECTED, daily=daily_with_a_gap):
+    answers = {
+        "FROM games\n    WHERE EXISTS": lambda: pd.DataFrame(
+            {"appid": [10], "name": ["Game A"]}),
+        "FROM mart_player_trends": daily,
+        "MAX(collected_at) AS reviews_collected_at": lambda: pd.DataFrame(
+            {"reviews_collected_at": [review_time]}),
+        "player_rank,\n": lambda: pd.DataFrame({
+            "current_players": [2000], "player_rank": [5],
+            "measured_at": [PLAYERS_MEASURED]}),
+        "FROM game_events": lambda: pd.DataFrame(
+            columns=["event_time", "title", "url"]),
+        "MIN(run_id) AS run_id": lambda: pd.DataFrame({"run_id": [None]}),
+        "FROM pipeline_runs": lambda: pd.DataFrame(
+            columns=["run_id", "finished_at"]),
+        "FROM player_observations WHERE appid": lambda: pd.DataFrame(
+            columns=["run_id", "collected_at", "source_measured_at",
+                     "current_players"]),
+    }
+
+    def read_sql(query, params=()):
+        for marker, rows in answers.items():
+            if marker in query:
+                return rows()
+        return pd.DataFrame()
+
+    return read_sql
+
+
+class GameDetailPageTests(unittest.TestCase):
+    def setUp(self):
+        st.cache_data.clear()
+
+    def run_page(self, read_sql):
+        with patch.object(dashboard_common, "read_sql", read_sql):
+            app = AppTest.from_file(
+                "../src/dashboard_pages/1_Game_detail.py",
+                default_timeout=30,
+            )
+            app.run()
+
+        return app
+
+    def test_says_when_players_and_reviews_were_measured(self):
+        app = self.run_page(fake_read_sql())
+
+        self.assertEqual(len(app.exception), 0)
+        self.assertIn(
+            "Players measured 2026-12-19 17:37 CET. "
+            "Reviews from 2026-12-19 06:10 CET.",
+            [c.value for c in app.caption],
+        )
+
+    def test_no_reviews_yet_shows_a_dash(self):
+        app = self.run_page(fake_read_sql(review_time=None))
+
+        self.assertIn(
+            "Players measured 2026-12-19 17:37 CET. Reviews from —.",
+            [c.value for c in app.caption],
+        )
+
+    def test_daily_players_exact_values_keep_the_missing_day(self):
+        app = self.run_page(fake_read_sql())
+
+        self.assertEqual([e.label for e in app.expander],
+                         ["Show exact values"])
+        table = app.dataframe[0].value
+        self.assertEqual(list(table.columns),
+                         ["UTC day", "Peak", "Average", "7-day average"])
+        # Newest first, and the missing day is a row, not skipped.
+        self.assertEqual(len(table), 3)
+        self.assertEqual(table["UTC day"].iloc[1], pd.Timestamp("2026-12-02"))
+        self.assertTrue(pd.isna(table["Peak"].iloc[1]))
+        self.assertEqual(table["Peak"].iloc[0], 3000)
+
+    def test_exact_values_stop_at_14_days(self):
+        days = pd.date_range("2026-11-01", periods=20).date
+
+        def long_daily():
+            return pd.DataFrame({
+                "observation_date": days,
+                "peak_players": range(20),
+                "avg_players": range(20),
+                "avg_players_7d": range(20),
+                "best_rank": [None] * 20,
+                "peak_change_pct_wow": [None] * 20,
+            })
+
+        app = self.run_page(fake_read_sql(daily=long_daily))
+
+        self.assertEqual(len(app.dataframe[0].value), 14)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -20,6 +20,7 @@ from dashboard_data import (
     catalog_share_text,
     MOVERS_MIN_PRIOR_PEAK,
     comparable_player_change,
+    exact_values,
     top_movers,
 )
 from dashboard_style import (
@@ -29,6 +30,7 @@ from dashboard_style import (
     is_late,
     page_header,
     show,
+    show_exact_values,
     style,
     tokens,
 )
@@ -196,6 +198,19 @@ with left:
                 x_title="Current players",
                 hover_columns=("player_rank",),
             ))
+            show_exact_values(
+                exact_values(
+                    current,
+                    {"player_rank": "Rank", "name": "Game",
+                     "current_players": "Players"},
+                    sort_by="current_players",
+                ),
+                column_config={
+                    "Rank": st.column_config.NumberColumn(format="%d"),
+                    "Players": st.column_config.NumberColumn(
+                        format="localized"),
+                },
+            )
 
 with right:
     with card(
@@ -246,6 +261,25 @@ with right:
             figure.update_xaxes(showgrid=True, zeroline=True,
                                 zerolinecolor=t.axis, ticksuffix="%")
             show(figure)
+            show_exact_values(
+                exact_values(
+                    movers,
+                    # Short headers so all four fit the half-width card; the
+                    # caption below names the UTC day.
+                    {"name": "Game", "peak_players": "Peak",
+                     "prior_peak": "Prior peak",
+                     "peak_change_pct_wow": "Change"},
+                    sort_by="peak_change_pct_wow",
+                ),
+                column_config={
+                    "Peak": st.column_config.NumberColumn(
+                        format="localized"),
+                    "Prior peak": st.column_config.NumberColumn(
+                        format="localized"),
+                    "Change": st.column_config.NumberColumn(
+                        format="%+.1f%%"),
+                },
+            )
             st.caption(
                 f"Daily peak, UTC day {movers['observation_date'].max()} vs "
                 "a week earlier. Only games with a prior peak of at least "

@@ -512,3 +512,19 @@ def catalog_share_text(with_details, tracked):
             or pd.isna(with_details):
         return "—"
     return f"{with_details / tracked * 100:.1f}% of the catalog"
+
+
+def exact_values(df, columns, sort_by, ascending=False, limit=None):
+    """A chart's numbers as a small table for "Show exact values".
+
+    columns maps the frame's column names to the headers people see; only
+    those columns are kept. Rows are sorted by `sort_by` (the original
+    name) and cut to `limit`. Missing values stay missing, so a day without
+    data is a row of blanks (shown as "—"), matching the chart's gap.
+    """
+    table = df.sort_values(sort_by, ascending=ascending, na_position="last")
+
+    if limit is not None:
+        table = table.head(limit)
+
+    return table[list(columns)].rename(columns=columns).reset_index(drop=True)

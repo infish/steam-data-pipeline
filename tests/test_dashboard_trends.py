@@ -44,6 +44,7 @@ FAKE = {
     "prices.is_current": lambda: pd.DataFrame({
         "name": ["Deal"], "discount_percent": [90], "price": [1.99],
         "full_price": [19.99],
+        "valid_from": [datetime(2026, 11, 26, 6, 30)],
     }),
     "WITH latest AS": lambda: pd.DataFrame({
         "name": ["Kinder", "Harsher", "Too few"],
@@ -113,6 +114,32 @@ class TrendsPageTests(unittest.TestCase):
 
         self.assertEqual(len(app.exception), 0)
         self.assertGreaterEqual(len(app.info), 5)
+
+    def test_sales_chart_has_exact_values_newest_first(self):
+        app = self.run_page(fake_read_sql)
+
+        self.assertEqual(len(app.exception), 0)
+        self.assertIn("Show exact values", [e.label for e in app.expander])
+        (table,) = [
+            frame.value for frame in app.dataframe
+            if "On sale" in frame.value.columns
+        ]
+        self.assertEqual(list(table.columns),
+                         ["UTC day", "On sale", "Priced", "Share"])
+        self.assertEqual(table["On sale"].tolist(), [1500, 1200])
+        self.assertAlmostEqual(table["Share"].iloc[0], 25.0)
+
+    def test_deepest_discounts_say_since_when(self):
+        app = self.run_page(fake_read_sql)
+        texts = " ".join(m.value for m in app.markdown)
+
+        self.assertIn("Deepest discounts at last price check", texts)
+        self.assertNotIn("Deepest discounts now", texts)
+        (deals,) = [
+            frame.value for frame in app.dataframe
+            if "discount_percent" in frame.value.columns
+        ]
+        self.assertEqual(deals["since"].tolist(), [date(2026, 11, 26)])
 
 
 if __name__ == "__main__":

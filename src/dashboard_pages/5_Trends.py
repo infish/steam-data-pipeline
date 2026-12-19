@@ -6,7 +6,13 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from dashboard_common import cache_note, cached_read_sql, to_prague
-from dashboard_data import WEEKDAYS, rank_moves, review_mood, weekly_pattern
+from dashboard_data import (
+    WEEKDAYS,
+    exact_values,
+    rank_moves,
+    review_mood,
+    weekly_pattern,
+)
 from dashboard_style import (
     card,
     compact,
@@ -14,6 +20,7 @@ from dashboard_style import (
     line,
     page_header,
     show,
+    show_exact_values,
     style,
     tokens,
 )
@@ -352,11 +359,30 @@ with sales_tab:
                   y_title="Games on sale (%)")
             figure.update_yaxes(ticksuffix="%", rangemode="tozero")
             show(figure)
+            show_exact_values(
+                exact_values(
+                    sales,
+                    {"day": "UTC day", "on_sale": "On sale",
+                     "priced": "Priced", "share": "Share"},
+                    sort_by="day",
+                    limit=14,
+                ),
+                column_config={
+                    "UTC day": st.column_config.DateColumn(
+                        format="YYYY-MM-DD"),
+                    "On sale": st.column_config.NumberColumn(
+                        format="localized"),
+                    "Priced": st.column_config.NumberColumn(
+                        format="localized"),
+                    "Share": st.column_config.NumberColumn(format="%.1f%%"),
+                },
+            )
 
         deals = cached_read_sql("""
             SELECT games.name, prices.discount_percent,
                    prices.final_price / 100 AS price,
-                   prices.initial_price / 100 AS full_price
+                   prices.initial_price / 100 AS full_price,
+                   prices.valid_from
             FROM game_price_history AS prices
             JOIN games ON games.appid = prices.appid
             WHERE prices.is_current AND prices.country_code = 'us'
@@ -368,7 +394,14 @@ with sales_tab:
         """)
 
         if not deals.empty:
-            with card("Deepest discounts now", "US Store, in US dollars."):
+            # The day the daily price check first saw this discount.
+            deals["since"] = pd.to_datetime(deals.pop("valid_from")).dt.date
+
+            with card(
+                "Deepest discounts at last price check",
+                "US Store, in US dollars. Since: the UTC day the daily price "
+                "check first saw this price.",
+            ):
                 st.dataframe(
                     deals,
                     hide_index=True,
@@ -381,6 +414,8 @@ with sales_tab:
                             "Price", format="$%.2f"),
                         "full_price": st.column_config.NumberColumn(
                             "Full price", format="$%.2f"),
+                        "since": st.column_config.DateColumn(
+                            "Since", format="YYYY-MM-DD"),
                     },
                 )
 
