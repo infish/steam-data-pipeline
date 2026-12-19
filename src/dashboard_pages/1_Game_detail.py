@@ -18,6 +18,7 @@ from dashboard_data import (
     latest_share_text,
     latest_values_identical,
     price_steps,
+    query_appid,
     with_missing_days,
 )
 from dashboard_style import (
@@ -56,12 +57,20 @@ if games.empty:
     st.stop()
 
 names = dict(zip(games["appid"].astype(int), games["name"]))
+# A game clicked on Overview arrives as ?appid=730. The address follows the
+# dropdown, so a game's page can be bookmarked or shared.
+wanted = query_appid(st.query_params.get_all("appid"), names)
 appid = st.selectbox(
     "Game",
     list(names),
+    index=list(names).index(wanted) if wanted is not None else 0,
     format_func=lambda value: f"{names[value]} ({value})",
     label_visibility="collapsed",
 )
+if appid != wanted:
+    # Only on a change: writing the same address again adds a step to the
+    # browser's history, and Back would then need two presses.
+    st.query_params["appid"] = str(appid)
 
 # ---- Data ---------------------------------------------------------------
 

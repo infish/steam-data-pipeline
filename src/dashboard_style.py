@@ -140,7 +140,9 @@ def style(figure, height=340, legend=True, y_title=None, x_title=None):
     return figure
 
 
-def show(figure):
+def show(figure, key=None):
+    """Draw a chart. With a key, a click on a bar is reported: the
+    selection is returned, and the page decides what the click opens."""
     # Charts are read, not explored. Fixed ranges and no drag mode mean a
     # drag or a stray tap on a phone never zooms into a chart the reader
     # then cannot leave, and a swipe over a chart scrolls the page. Hover
@@ -148,7 +150,13 @@ def show(figure):
     figure.update_layout(dragmode=False)
     figure.update_xaxes(fixedrange=True)
     figure.update_yaxes(fixedrange=True)
-    st.plotly_chart(
+    clickable = {}
+
+    if key is not None:
+        clickable = {"key": key, "on_select": "rerun",
+                     "selection_mode": "points"}
+
+    return st.plotly_chart(
         figure,
         theme=None,
         width="stretch",
@@ -157,6 +165,7 @@ def show(figure):
             "scrollZoom": False,
             "doubleClick": False,
         },
+        **clickable,
     )
 
 
@@ -204,11 +213,20 @@ def line(df, x, series, height=320, y_title=None, x_title=None,
 
 
 def hbar(df, value, label, height=None, x_title=None, value_format=",.0f",
-         color=None, hover_columns=()):
-    """A horizontal bar chart, largest at the top, one color."""
+         color=None, hover_columns=(), click_column=None):
+    """A horizontal bar chart, largest at the top, one color.
+
+    click_column (e.g. "appid") rides along as each bar's last customdata
+    value, so a clicked bar can say which game it is.
+    """
     t = tokens()
     df = df.sort_values(value)
-    customdata = df[list(hover_columns)] if hover_columns else None
+    customdata_columns = list(hover_columns)
+
+    if click_column is not None:
+        customdata_columns.append(click_column)
+
+    customdata = df[customdata_columns] if customdata_columns else None
     hover_extra = "".join(
         f"<br>{column.replace('_', ' ')}: %{{customdata[{i}]}}"
         for i, column in enumerate(hover_columns)
@@ -343,19 +361,28 @@ def card(title, caption=None):
     return container
 
 
-def show_exact_values(table, column_config=None):
+def show_exact_values(table, column_config=None, key=None):
     """The numbers behind a chart, in a collapsed "Show exact values" box.
 
     Goes directly under the chart, never instead of it. Missing values
-    (a day without data) show as "—".
+    (a day without data) show as "—". With a key, a click on a cell is
+    reported: the selection is returned, and the page decides what the
+    click opens.
     """
+    clickable = {}
+
+    if key is not None:
+        clickable = {"key": key, "on_select": "rerun",
+                     "selection_mode": "single-cell"}
+
     with st.expander("Show exact values"):
-        st.dataframe(
+        return st.dataframe(
             table,
             hide_index=True,
             width="stretch",
             column_config=column_config,
             placeholder="—",
+            **clickable,
         )
 
 
