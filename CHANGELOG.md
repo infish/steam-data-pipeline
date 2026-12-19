@@ -2,6 +2,15 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## Unreleased
+
+### Added
+
+- Pipeline opens with a "Needs attention" list: failed or late jobs,
+  overdue sources and failing checks, in plain words. When all is well it
+  says "Nothing needs attention." The Freshness tab lists failing sources
+  first and uses friendly source names (for example "Review summaries").
+
 ## v1.5.5 — 2026-12-19
 
 ### Fixed

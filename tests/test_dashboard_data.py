@@ -1,11 +1,13 @@
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pandas as pd
 
 from api.steam_api import API_INTERVALS
 from dashboard_common import REQUEST_BUDGET, REQUEST_PERIODS
+from dashboard_style import is_late
 from dashboard_data import (
+    attention_items,
     build_measurement_series,
     comparable_player_change,
     job_health,
@@ -16,6 +18,7 @@ from dashboard_data import (
     rank_moves,
     request_budget_usage,
     review_mood,
+    source_label,
     weekly_pattern,
     with_missing_days,
 )
@@ -451,3 +454,148 @@ class JobHealthTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+ATTENTION_NOW = datetime(2026, 12, 19, 12, 0)
+
+
+def attention_runs(rows):
+    """rows: (job_name, status, finished hours before now, warning)."""
+    return pd.DataFrame(
+        [
+            {
+                "run_id": index + 1,
+                "job_name": job,
+                "status": status,
+                "finished_at": ATTENTION_NOW - timedelta(hours=hours_ago),
+                "warning_message": warning,
+            }
+            for index, (job, status, hours_ago, warning) in enumerate(rows)
+        ],
+        columns=[
+            "run_id", "job_name", "status", "finished_at", "warning_message"
+        ],
+    )
+
+
+def attention_checks(rows=()):
+    """rows: (check_name, target, status, observed_value, threshold)."""
+    return pd.DataFrame(
+        [
+            {
+                "check_name": check, "target": target, "status": status,
+                "observed_value": observed, "threshold": threshold,
+                "details": None,
+            }
+            for check, target, status, observed, threshold in rows
+        ],
+        columns=[
+            "check_name", "target", "status", "observed_value", "threshold",
+            "details",
+        ],
+    )
+
+
+HEALTHY_RUNS = [
+    ("catalog_daily", "SUCCESS", 10 / 60, None),
+    ("players_hourly", "SUCCESS", 10 / 60, None),
+    ("refresh_hourly", "SUCCESS", 10 / 60, None),
+    ("reviews_daily", "SUCCESS", 10 / 60, None),
+]
+
+
+class SourceLabelTests(unittest.TestCase):
+
+    def test_source_label(self):
+        self.assertEqual(source_label("steam_review_summary"),
+                         "Review summaries")
+        self.assertEqual(source_label("made_up"), "made_up")
+
+
+class AttentionItemsTests(unittest.TestCase):
+
+    def items(self, runs, checks=()):
+        return attention_items(
+            attention_runs(runs), attention_checks(checks), is_late,
+            ATTENTION_NOW,
+        )
+
+    def test_attention_items_all_healthy(self):
+        self.assertEqual(self.items(HEALTHY_RUNS, [
+            ("freshness", "steam_review_summary", "pass", "2.0 h",
+             "newest success younger than 36 h"),
+        ]), [])
+
+    def test_attention_items_late_job_and_overdue_source(self):
+        runs = [
+            run if run[0] != "reviews_daily"
+            else ("reviews_daily", "SUCCESS", 39, None)
+            for run in HEALTHY_RUNS
+        ]
+        items = self.items(runs, [
+            ("freshness", "steam_review_summary", "fail", "39.0 h",
+             "newest success younger than 36 h"),
+        ])
+
+        self.assertEqual([item["level"] for item in items],
+                         ["late", "failing"])
+        self.assertEqual(items[0]["title"], "`reviews_daily` is late")
+        self.assertEqual(
+            items[0]["detail"],
+            "Last run finished 2 days ago. It should run every 24 h.",
+        )
+        self.assertIsNone(items[0]["source"])
+        self.assertEqual(items[1]["title"], "Review summaries overdue")
+        self.assertEqual(
+            items[1]["detail"],
+            "Newest data is 39.0 h old. Limit: newest success younger than "
+            "36 h.",
+        )
+        self.assertEqual(items[1]["source"], "steam_review_summary")
+
+    def test_attention_items_failed_and_late_job_listed_once_as_failed(self):
+        runs = [
+            run if run[0] != "players_hourly"
+            else ("players_hourly", "FAILED", 3, "partial data")
+            for run in HEALTHY_RUNS
+        ]
+        items = self.items(runs)
+
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["level"], "failed")
+        self.assertEqual(items[0]["title"], "`players_hourly` failed")
+
+    def test_attention_items_never_fetched_source_is_a_warning(self):
+        items = self.items(HEALTHY_RUNS, [
+            ("freshness", "store_prices", "warn", "never fetched",
+             "newest success younger than 36 h"),
+        ])
+
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["level"], "warning")
+        self.assertEqual(items[0]["title"], "Store prices never fetched")
+        self.assertNotIn("overdue", items[0]["title"])
+
+    def test_attention_items_run_warning(self):
+        runs = [
+            run if run[0] != "catalog_daily"
+            else ("catalog_daily", "SUCCESS", 1, "3 games skipped")
+            for run in HEALTHY_RUNS
+        ]
+        items = self.items(runs)
+
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["level"], "warning")
+        self.assertEqual(items[0]["title"],
+                         "`catalog_daily` finished with warnings")
+        self.assertEqual(items[0]["detail"], "3 games skipped")
+
+    def test_attention_items_other_failing_check(self):
+        items = self.items(HEALTHY_RUNS, [
+            ("duplicate_rows", "raw_api_responses", "fail", "12", "0"),
+        ])
+
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["level"], "failing")
+        self.assertEqual(items[0]["title"], "Check duplicate_rows failing")
+        self.assertEqual(items[0]["detail"], "raw_api_responses")
