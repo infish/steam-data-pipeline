@@ -27,7 +27,7 @@ def daily_with_a_gap():
 def fake_read_sql(review_time=REVIEWS_COLLECTED, daily=daily_with_a_gap):
     answers = {
         "FROM games\n    WHERE EXISTS": lambda: pd.DataFrame(
-            {"appid": [10], "name": ["Game A"]}),
+            {"appid": [10, 730], "name": ["Game A", "Game B"]}),
         "FROM mart_player_trends": daily,
         "MAX(collected_at) AS reviews_collected_at": lambda: pd.DataFrame(
             {"reviews_collected_at": [review_time]}),
@@ -57,12 +57,14 @@ class GameDetailPageTests(unittest.TestCase):
     def setUp(self):
         st.cache_data.clear()
 
-    def run_page(self, read_sql):
+    def run_page(self, read_sql, appid=None):
         with patch.object(dashboard_common, "read_sql", read_sql):
             app = AppTest.from_file(
                 "../src/dashboard_pages/1_Game_detail.py",
                 default_timeout=30,
             )
+            if appid is not None:
+                app.query_params["appid"] = appid
             app.run()
 
         return app
@@ -115,6 +117,30 @@ class GameDetailPageTests(unittest.TestCase):
         app = self.run_page(fake_read_sql(daily=long_daily))
 
         self.assertEqual(len(app.dataframe[0].value), 14)
+
+    def test_appid_in_the_address_picks_that_game(self):
+        app = self.run_page(fake_read_sql(), appid="730")
+
+        self.assertEqual(len(app.exception), 0)
+        self.assertEqual(app.selectbox[0].value, 730)
+        self.assertEqual(app.header[0].value, "Game B")
+
+    def test_unknown_appid_falls_back_to_the_first_game(self):
+        app = self.run_page(fake_read_sql(), appid="999")
+
+        self.assertEqual(len(app.exception), 0)
+        self.assertEqual(app.selectbox[0].value, 10)
+
+    def test_address_follows_the_chosen_game(self):
+        app = self.run_page(fake_read_sql())
+        self.assertEqual(app.query_params["appid"], ["10"])
+
+        with patch.object(dashboard_common, "read_sql", fake_read_sql()):
+            app.selectbox[0].select(730).run()
+
+        self.assertEqual(app.selectbox[0].value, 730)
+        self.assertEqual(app.query_params["appid"], ["730"])
+        self.assertEqual(app.header[0].value, "Game B")
 
 
 if __name__ == "__main__":

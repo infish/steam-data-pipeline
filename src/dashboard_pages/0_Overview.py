@@ -18,9 +18,11 @@ from dashboard_data import (
     attention_headline,
     attention_items,
     catalog_share_text,
+    chart_clicked_appid,
     MOVERS_MIN_PRIOR_PEAK,
     comparable_player_change,
     exact_values,
+    table_clicked_appid,
     top_movers,
 )
 from dashboard_style import (
@@ -34,6 +36,22 @@ from dashboard_style import (
     style,
     tokens,
 )
+
+
+CLICK_HINT = "Click a game to open its details."
+
+
+def open_game(appid):
+    """Open a clicked game on Game detail, in the same tab."""
+    if appid is not None:
+        st.switch_page("dashboard_pages/1_Game_detail.py",
+                       query_params={"appid": str(appid)})
+
+
+def game_table(frame, columns, sort_by):
+    """A card's exact values, plus each row's appid in the same order."""
+    table = exact_values(frame, {**columns, "appid": "appid"}, sort_by=sort_by)
+    return table.drop(columns="appid"), table["appid"]
 
 
 page_header(
@@ -177,7 +195,7 @@ with left:
         f"Valve concurrent players, run of {snapshot_time} (top 15)."
     ):
         current = cached_read_sql("""
-            SELECT games.name, observations.current_players,
+            SELECT games.appid, games.name, observations.current_players,
                    observations.player_rank
             FROM player_observations AS observations
             JOIN games ON games.appid = observations.appid
@@ -191,26 +209,33 @@ with left:
         if current.empty:
             st.info("No player data yet.")
         else:
-            show(hbar(
-                current,
-                "current_players",
-                "name",
-                x_title="Current players",
-                hover_columns=("player_rank",),
-            ))
-            show_exact_values(
-                exact_values(
+            st.caption(CLICK_HINT)
+            open_game(chart_clicked_appid(show(
+                hbar(
                     current,
-                    {"player_rank": "Rank", "name": "Game",
-                     "current_players": "Players"},
-                    sort_by="current_players",
+                    "current_players",
+                    "name",
+                    x_title="Current players",
+                    hover_columns=("player_rank",),
+                    click_column="appid",
                 ),
+                key="most_played_chart",
+            )))
+            table, appids = game_table(
+                current,
+                {"player_rank": "Rank", "name": "Game",
+                 "current_players": "Players"},
+                sort_by="current_players",
+            )
+            open_game(table_clicked_appid(show_exact_values(
+                table,
                 column_config={
                     "Rank": st.column_config.NumberColumn(format="%d"),
                     "Players": st.column_config.NumberColumn(
                         format="localized"),
                 },
-            )
+                key="most_played_table",
+            ), appids))
 
 with right:
     with card(
@@ -218,7 +243,7 @@ with right:
         "Daily peak players compared with the same day a week earlier."
     ):
         movers = cached_read_sql("""
-            SELECT trends.name, trends.peak_players,
+            SELECT trends.appid, trends.name, trends.peak_players,
                    previous.peak_players AS prior_peak,
                    trends.peak_change_pct_wow, trends.observation_date
             FROM mart_player_trends AS trends
@@ -250,7 +275,8 @@ with right:
                     t.rise if value >= 0 else t.fall
                     for value in movers["peak_change_pct_wow"]
                 ]},
-                customdata=movers[["peak_players"]],
+                # The appid, last, tells a click which game it was.
+                customdata=movers[["peak_players", "appid"]],
                 hovertemplate=(
                     "<b>%{y}</b><br>%{x:+.1f}% vs a week earlier"
                     "<br>daily peak %{customdata[0]:,.0f}<extra></extra>"
@@ -260,17 +286,21 @@ with right:
                   legend=False, x_title="Change in daily peak (%)")
             figure.update_xaxes(showgrid=True, zeroline=True,
                                 zerolinecolor=t.axis, ticksuffix="%")
-            show(figure)
-            show_exact_values(
-                exact_values(
-                    movers,
-                    # Short headers so all four fit the half-width card; the
-                    # caption below names the UTC day.
-                    {"name": "Game", "peak_players": "Peak",
-                     "prior_peak": "Prior peak",
-                     "peak_change_pct_wow": "Change"},
-                    sort_by="peak_change_pct_wow",
-                ),
+            st.caption(CLICK_HINT)
+            open_game(chart_clicked_appid(
+                show(figure, key="biggest_moves_chart")
+            ))
+            table, appids = game_table(
+                movers,
+                # Short headers so all four fit the half-width card; the
+                # caption below names the UTC day.
+                {"name": "Game", "peak_players": "Peak",
+                 "prior_peak": "Prior peak",
+                 "peak_change_pct_wow": "Change"},
+                sort_by="peak_change_pct_wow",
+            )
+            open_game(table_clicked_appid(show_exact_values(
+                table,
                 column_config={
                     "Peak": st.column_config.NumberColumn(
                         format="localized"),
@@ -279,7 +309,8 @@ with right:
                     "Change": st.column_config.NumberColumn(
                         format="%+.1f%%"),
                 },
-            )
+                key="biggest_moves_table",
+            ), appids))
             st.caption(
                 f"Daily peak, UTC day {movers['observation_date'].max()} vs "
                 "a week earlier. Only games with a prior peak of at least "

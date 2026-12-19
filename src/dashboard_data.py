@@ -557,3 +557,59 @@ def exact_values(df, columns, sort_by, ascending=False, limit=None):
         table = table.head(limit)
 
     return table[list(columns)].rename(columns=columns).reset_index(drop=True)
+
+
+def query_appid(value, known_appids):
+    """The game a web address asks for (`?appid=730`), if it is known.
+
+    value is st.query_params' raw value: text, a list when the parameter is
+    repeated (the last one wins), or None. Returns None for a missing,
+    broken or unknown id, so the page falls back to its first game.
+    """
+    if isinstance(value, (list, tuple)):
+        value = value[-1] if value else None
+
+    try:
+        appid = int(value)
+    except (TypeError, ValueError):
+        return None
+
+    return appid if appid in set(known_appids) else None
+
+
+def chart_clicked_appid(event):
+    """The appid of the bar clicked in a chart, or None.
+
+    event is st.plotly_chart's selection; each bar carries its appid as the
+    last customdata value. Streamlit sends customdata as a list or, for bar
+    charts, as a dict numbered "0", "1", ...
+    """
+    points = (event or {}).get("selection", {}).get("points", [])
+
+    for point in points:
+        customdata = point.get("customdata")
+
+        if isinstance(customdata, dict):
+            customdata = [customdata[k] for k in sorted(customdata, key=int)]
+
+        if customdata:
+            return int(customdata[-1])
+
+    return None
+
+
+def table_clicked_appid(event, appids):
+    """The appid of the row clicked in a table, or None.
+
+    event is st.dataframe's selection; appids lists each row's appid in
+    the table's original order (Streamlit reports that position even when
+    the reader sorted the table).
+    """
+    selection = (event or {}).get("selection", {})
+    rows = list(selection.get("rows", []))
+    rows += [cell[0] for cell in selection.get("cells", [])]
+
+    if not rows:
+        return None
+
+    return int(appids.iloc[rows[0]])

@@ -140,7 +140,7 @@ progress.
 
 | Page | Shows |
 | --- | --- |
-| Overview | a banner naming anything overdue, when players were last measured, players right now, catalog size and Store-details coverage, most played, biggest weekly moves among games with at least 2,000 players |
+| Overview | a banner naming anything overdue, when players were last measured, players right now, catalog size and Store-details coverage, most played, biggest weekly moves among games with at least 2,000 players; click a game to open its details |
 | Game detail | when players and reviews were last measured, Store attributes and tags, daily and hourly players with patch markers, review sentiment, price history |
 | Market explorer | genre and tag summaries, release years, free versus paid |
 | Trends | Steam activity by hour and weekday, top-100 climbers and fallers, sales and the deepest discounts at the last price check, review mood, players after an update |

@@ -71,6 +71,7 @@ def fake_read_sql(current_checks, games_tracked=1000, games_with_details=123,
             ][["status"]]
         if "observations.player_rank" in query:
             return pd.DataFrame({
+                "appid": [10, 20],
                 "name": ["Game A", "Game B"],
                 "current_players": [3000, 2000],
                 "player_rank": [1, 2],
@@ -89,13 +90,18 @@ class OverviewTests(unittest.TestCase):
         # st.page_link needs the full multipage app; record the links
         # instead of drawing them.
         self.page_links = []
+        self.switched_to = []
+
+        def switch_page(page, query_params=None):
+            self.switched_to.append((page, query_params))
 
         def page_link(page, label=None, **kwargs):
             self.page_links.append(label)
 
         with patch.object(dashboard_common, "read_sql",
                           fake_read_sql(current_checks, **kpis)), \
-                patch.object(st, "page_link", page_link):
+                patch.object(st, "page_link", page_link), \
+                patch.object(st, "switch_page", switch_page):
             app = AppTest.from_file(
                 "../src/dashboard_pages/0_Overview.py",
                 default_timeout=30,
@@ -155,6 +161,7 @@ class OverviewTests(unittest.TestCase):
 
     def test_biggest_moves_skips_games_below_2000_prior_peak(self):
         weekly = pd.DataFrame({
+            "appid": [1, 2, 3],
             "name": ["Tiny game", "Big game", "Mid game"],
             "peak_players": [900, 30000, 2500],
             "prior_peak": [30, 25000, 2000],
@@ -174,6 +181,7 @@ class OverviewTests(unittest.TestCase):
 
     def test_biggest_moves_with_only_small_games_keeps_waiting_message(self):
         weekly = pd.DataFrame({
+            "appid": [1],
             "name": ["Tiny game"],
             "peak_players": [900],
             "prior_peak": [30],
@@ -196,6 +204,7 @@ class OverviewTests(unittest.TestCase):
 
     def test_biggest_moves_has_exact_values(self):
         weekly = pd.DataFrame({
+            "appid": [2, 3],
             "name": ["Big game", "Mid game"],
             "peak_players": [30000, 2500],
             "prior_peak": [25000, 2000],
@@ -211,6 +220,28 @@ class OverviewTests(unittest.TestCase):
                          ["Game", "Peak", "Prior peak", "Change"])
         # Biggest rise first, biggest fall last.
         self.assertEqual(table["Game"].tolist(), ["Mid game", "Big game"])
+
+    def test_both_cards_say_a_game_can_be_clicked(self):
+        weekly = pd.DataFrame({
+            "appid": [2, 3],
+            "name": ["Big game", "Mid game"],
+            "peak_players": [30000, 2500],
+            "prior_peak": [25000, 2000],
+            "peak_change_pct_wow": [20.0, 25.0],
+            "observation_date": ["2026-12-18"] * 2,
+        })
+        app = self.run_page(checks(FRESH), weekly_movers=weekly)
+        captions = [c.value for c in app.caption]
+
+        self.assertEqual(len(app.exception), 0)
+        self.assertEqual(captions.count("Click a game to open its details."),
+                         2)
+
+    def test_opening_overview_opens_no_game(self):
+        app = self.run_page(checks(FRESH))
+
+        self.assertEqual(len(app.exception), 0)
+        self.assertEqual(self.switched_to, [])
 
 
 if __name__ == "__main__":

@@ -2,10 +2,17 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
-## Unreleased
+## v1.6.2 — 2026-12-19
 
 ### Added
 
+- Click a game on Overview to open it. A bar in "Most played right now" or
+  "Biggest moves this week", or a row in their "Show exact values" tables,
+  opens that game on Game detail in the same tab. A short note under each
+  card says so.
+- Game detail keeps the chosen game in the web address (for example
+  `?appid=730`), so a game's page can be bookmarked or shared. An unknown id
+  opens the first game, as before.
 - Pipeline now says why a run failed. The "Needs attention" list names the
   step that failed and the start of the stored error, for example "Run 3311
   failed at `load_games`: 1406 (22001): Data too long for column
