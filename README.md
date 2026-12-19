@@ -134,15 +134,17 @@ Details: [jobs](docs/jobs.md), [request budget](docs/request_budget.md),
 ## Dashboard
 
 A Streamlit multipage app. Every chart has a caption saying where its numbers
-come from and what its timestamp means, and the pages show live job progress.
+come from and what its timestamp means, the main charts have a "Show exact
+values" table with the numbers behind them, and the pages show live job
+progress.
 
 | Page | Shows |
 | --- | --- |
-| Overview | players right now, catalog size, source freshness, most played, biggest weekly moves |
-| Game detail | Store attributes and tags, daily and hourly players with patch markers, review sentiment, price history |
+| Overview | a banner naming anything overdue, when players were last measured, players right now, catalog size and Store-details coverage, most played, biggest weekly moves among games with at least 2,000 players |
+| Game detail | when players and reviews were last measured, Store attributes and tags, daily and hourly players with patch markers, review sentiment, price history |
 | Market explorer | genre and tag summaries, release years, free versus paid |
-| Trends | Steam activity by hour and weekday, top-100 climbers and fallers, sales, review mood, players after an update |
-| Pipeline | job health, run durations and steps, source freshness, failing checks, request budget |
+| Trends | Steam activity by hour and weekday, top-100 climbers and fallers, sales and the deepest discounts at the last price check, review mood, players after an update |
+| Pipeline | a "Needs attention" list in plain words, job health, run durations and steps, source freshness, failing checks, request budget |
 | Explorer | tables, views and marts with their columns, plus example queries |
 
 Screenshots from the live deployment:
