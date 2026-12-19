@@ -94,6 +94,45 @@ class DimensionsIntegrationTests(IntegrationTestCase):
             ["Ubisoft", "Valve"]
         )
 
+    # Store details off: once a game has them, its company links come from
+    # the Store instead (test_catalog_sources.py).
+    @patch.dict(os.environ, {"STORE_DETAILS_PER_RUN": "0"})
+    def test_very_long_developer_and_publisher_strings_load(self):
+        # Run 3311 (19 Dec 2026) failed with MySQL 1406 "Data too long for
+        # column 'developer'": a SteamSpy game listed more than 500
+        # characters of companies. The whole string is kept, and a single
+        # name longer than companies.name is cut, not a failed run.
+        many_companies = ", ".join(f"Studio Number {i:03d}" for i in range(40))
+        one_long_name = "Very Long Studio " * 30
+        top_games = {
+            **CANNED_TOP_GAMES,
+            "730": {
+                **CANNED_TOP_GAMES["730"],
+                "developer": many_companies,
+                "publisher": one_long_name.strip(),
+                "genre": ", ".join(f"Genre {i:03d}" for i in range(60)),
+            },
+        }
+        self.assertGreater(len(many_companies), 600)
+        self.assertGreater(len(one_long_name), 500)
+
+        run_id = self.run_job("catalog_daily", {"steamspy_all": top_games})
+
+        self.assertEqual(self.run_row(run_id)["status"], "SUCCESS")
+        (game,) = self.query(
+            "SELECT developer, publisher, genre FROM games WHERE appid = 730"
+        )
+        self.assertEqual(game["developer"], many_companies)
+        self.assertEqual(game["publisher"], one_long_name.strip())
+        self.assertEqual(
+            game["genre"], top_games["730"]["genre"]
+        )
+        developers = self.names("game_developers", 730)
+        self.assertEqual(len(developers), 40)
+        self.assertEqual(developers[0], "Studio Number 000")
+        (publisher,) = self.names("game_publishers", 730)
+        self.assertEqual(len(publisher), 255)
+
     def test_store_details_and_tags_fill_the_bridge_tables(self):
         self.run_catalog_and_refresh()
 
