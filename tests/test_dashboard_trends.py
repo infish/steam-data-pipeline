@@ -93,9 +93,20 @@ class TrendsPageTests(unittest.TestCase):
         self.assertEqual(len(app.exception), 0)
         metrics = {metric.label: metric.value for metric in app.metric}
         self.assertEqual(metrics["New this week"], "1")
-        self.assertEqual(metrics["On sale now"], "1,500")
+        self.assertEqual(metrics["On sale at last close"], "1,500")
+        self.assertIn("Average discount at last close", metrics)
         # "Too few" has 10 new reviews, under the 100 needed.
         self.assertEqual(metrics["Games compared"], "2")
+
+    def test_sales_cards_name_the_day_they_show(self):
+        app = self.run_page(fake_read_sql)
+
+        (on_sale,) = [
+            metric for metric in app.metric
+            if metric.label == "On sale at last close"
+        ]
+        self.assertIn("28 Nov 2026", on_sale.help)
+        self.assertIn("UTC", on_sale.help)
 
     def test_an_empty_database_shows_notes_not_errors(self):
         app = self.run_page(empty_read_sql)
