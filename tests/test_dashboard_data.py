@@ -8,6 +8,7 @@ from dashboard_common import REQUEST_BUDGET, REQUEST_PERIODS
 from dashboard_data import (
     build_measurement_series,
     comparable_player_change,
+    job_health,
     latest_share_text,
     latest_values_identical,
     percent_or_dash,
@@ -386,6 +387,66 @@ class ComparablePlayerChangeTests(unittest.TestCase):
         empty = latest.iloc[0:0]
 
         self.assertEqual(comparable_player_change(latest, empty), (None, 0))
+
+
+JOBS = ("catalog_daily", "players_hourly", "refresh_hourly", "reviews_daily")
+HEALTH_NOW = datetime(2026, 12, 19, 12, 0)
+
+
+def job_runs(rows):
+    return pd.DataFrame(
+        rows, columns=["job_name", "status", "warning_message", "finished_at"]
+    )
+
+
+def late_after_hours(limits):
+    def late(job_name, finished_at, now):
+        hours_ago = (now - finished_at).total_seconds() / 3600
+        return hours_ago > limits[job_name]
+    return late
+
+
+LATE = late_after_hours({
+    "catalog_daily": 36, "players_hourly": 1.5,
+    "refresh_hourly": 1.5, "reviews_daily": 36,
+})
+
+
+class JobHealthTests(unittest.TestCase):
+
+    def test_job_health_counts_missing_jobs(self):
+        runs = job_runs([
+            ("players_hourly", "SUCCESS", None, datetime(2026, 12, 19, 11, 30)),
+        ])
+
+        self.assertEqual(job_health(runs, JOBS, LATE, HEALTH_NOW), (1, 4))
+
+    def test_job_health_without_runs(self):
+        self.assertEqual(
+            job_health(job_runs([]), JOBS, LATE, HEALTH_NOW), (0, 4)
+        )
+
+    def test_job_health_late_success_is_not_healthy(self):
+        recent = datetime(2026, 12, 19, 11, 30)
+        runs = job_runs([
+            ("catalog_daily", "SUCCESS", None, datetime(2026, 12, 17, 20, 0)),
+            ("players_hourly", "SUCCESS", None, recent),
+            ("refresh_hourly", "SUCCESS", None, recent),
+            ("reviews_daily", "SUCCESS", None, recent),
+        ])
+
+        self.assertEqual(job_health(runs, JOBS, LATE, HEALTH_NOW), (3, 4))
+
+    def test_job_health_warning_is_not_healthy(self):
+        recent = datetime(2026, 12, 19, 11, 30)
+        runs = job_runs([
+            ("catalog_daily", "SUCCESS", "x", recent),
+            ("players_hourly", "SUCCESS", "", recent),
+            ("refresh_hourly", "FAILED", None, recent),
+            ("reviews_daily", "SUCCESS", None, recent),
+        ])
+
+        self.assertEqual(job_health(runs, JOBS, LATE, HEALTH_NOW), (2, 4))
 
 
 if __name__ == "__main__":

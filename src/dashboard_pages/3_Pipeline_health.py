@@ -1,6 +1,8 @@
 """Pipeline: runs, steps, freshness, data quality, staleness, budget.
 """
 
+from datetime import datetime, timezone
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -16,11 +18,16 @@ from dashboard_common import (
     show_run_warnings,
     to_prague,
 )
-from dashboard_data import freshness_levels, request_budget_usage
+from dashboard_data import (
+    freshness_levels,
+    job_health,
+    request_budget_usage,
+)
 from dashboard_motion import gauge_tile, liquid_gauge
 from dashboard_style import (
     JOB_SYMBOLS,
     card,
+    is_late,
     job_color,
     line,
     page_header,
@@ -79,12 +86,11 @@ usage = request_budget_usage(
     REQUEST_BUDGET,
 )
 
-no_warnings = (
-    runs_now["warning_message"].isna() | (runs_now["warning_message"] == "")
-)
-healthy_jobs = (
-    ((runs_now["status"] == "SUCCESS") & no_warnings).sum()
-    if not runs_now.empty else 0
+healthy_jobs, expected_jobs = job_health(
+    runs_now,
+    CURRENT_JOBS,
+    is_late,
+    datetime.now(timezone.utc).replace(tzinfo=None),
 )
 failing_now = int((current_checks["status"] == "fail").sum())
 store_peak = int(
@@ -94,9 +100,10 @@ store_peak = int(
 jobs, fresh, checks, budget = st.columns(4)
 jobs.metric(
     "Jobs healthy",
-    f"{healthy_jobs} / {len(runs_now)}",
+    f"{healthy_jobs} / {expected_jobs}",
     border=True,
-    help="Jobs whose latest run succeeded without warnings.",
+    help=f"Of the {expected_jobs} scheduled jobs: latest run succeeded, no "
+         "warnings, and not late.",
 )
 fresh.metric(
     "Sources fresh",

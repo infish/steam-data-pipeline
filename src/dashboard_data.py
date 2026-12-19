@@ -311,3 +311,35 @@ def comparable_player_change(latest, previous, min_gap_minutes=30,
         - both["current_players_previous"].sum()
     )
     return change, compared
+
+
+def job_health(runs, expected_jobs, late_fn, now):
+    """Count healthy jobs out of all expected jobs.
+
+    runs: the latest run of each job (newest first), with job_name, status,
+        warning_message and finished_at.
+    A job is healthy when its latest run succeeded, has no warning text and
+    is not late by late_fn(job_name, finished_at, now). A job with no run
+    counts as not healthy. Returns (healthy, len(expected_jobs)).
+    """
+    latest = runs.drop_duplicates("job_name").set_index("job_name")
+    healthy = 0
+
+    for job in expected_jobs:
+        if job not in latest.index:
+            continue
+
+        run = latest.loc[job]
+        warning = run["warning_message"]
+        has_warning = (
+            warning is not None and not pd.isna(warning) and warning != ""
+        )
+
+        if (
+            run["status"] == "SUCCESS"
+            and not has_warning
+            and not late_fn(job, run["finished_at"], now)
+        ):
+            healthy += 1
+
+    return healthy, len(expected_jobs)

@@ -362,18 +362,24 @@ def time_ago(value, now=None):
     return f"{round(seconds / 86400)} days ago"
 
 
-def run_badge(status, warning, finished_at, job_name, now=None):
-    """Markdown badge for a job's latest run: icon + label, never color alone.
-    """
+def is_late(job_name, finished_at, now=None):
+    """True when a job's last finish is over 1.5 times its expected interval
+    ago. Unknown jobs and runs without a finish time are never late."""
     now = now or datetime.now(timezone.utc).replace(tzinfo=None)
     expected = JOB_EXPECTED_HOURS.get(job_name)
-    late = (
+    return bool(
         expected is not None
         and finished_at is not None
         and not pd.isna(finished_at)
         and (now - pd.Timestamp(finished_at).to_pydatetime()).total_seconds()
         > expected * 1.5 * 3600
     )
+
+
+def run_badge(status, warning, finished_at, job_name, now=None):
+    """Markdown badge for a job's latest run: icon + label, never color alone.
+    """
+    late = is_late(job_name, finished_at, now)
 
     if status == "FAILED":
         return ":red-badge[:material/error: failed]"

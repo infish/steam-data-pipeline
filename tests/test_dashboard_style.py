@@ -3,7 +3,9 @@ from datetime import datetime
 
 import pandas as pd
 
-from dashboard_style import compact, count_ticks, rank_axis, run_badge, time_ago
+from dashboard_style import (
+    compact, count_ticks, is_late, rank_axis, run_badge, time_ago,
+)
 
 
 NOW = datetime(2026, 10, 13, 12, 0)
@@ -93,6 +95,17 @@ class RunBadgeTests(unittest.TestCase):
         unknown = run_badge("SUCCESS", "", datetime(2020, 1, 1), "other", NOW)
         self.assertIn("warnings", warned)
         self.assertIn("ok", unknown)
+
+
+class IsLateTests(unittest.TestCase):
+
+    def test_is_late(self):
+        two_hours_ago = datetime(2026, 10, 13, 10, 0)
+        one_hour_ago = datetime(2026, 10, 13, 11, 0)
+
+        self.assertTrue(is_late("players_hourly", two_hours_ago, NOW))
+        self.assertFalse(is_late("players_hourly", one_hour_ago, NOW))
+        self.assertFalse(is_late("players_hourly", None, NOW))
 
 
 if __name__ == "__main__":
