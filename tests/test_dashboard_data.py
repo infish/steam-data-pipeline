@@ -12,6 +12,7 @@ from dashboard_data import (
     catalog_share_text,
     build_measurement_series,
     comparable_player_change,
+    exact_values,
     job_health,
     latest_share_text,
     latest_values_identical,
@@ -714,3 +715,46 @@ class TopMoversTests(unittest.TestCase):
 
         self.assertTrue(shown.empty)
         self.assertEqual(compared, 0)
+
+
+class ExactValuesTests(unittest.TestCase):
+    def test_keeps_renames_sorts_and_cuts(self):
+        frame = pd.DataFrame({
+            "name": ["Small", "Big", "Middle"],
+            "peak_players": [10, 300, 200],
+            "unused": [1, 2, 3],
+        })
+
+        table = exact_values(
+            frame, {"name": "Game", "peak_players": "Peak"},
+            sort_by="peak_players", limit=2,
+        )
+
+        self.assertEqual(list(table.columns), ["Game", "Peak"])
+        self.assertEqual(table["Game"].tolist(), ["Big", "Middle"])
+        self.assertEqual(list(table.index), [0, 1])
+
+    def test_missing_day_is_kept_not_dropped(self):
+        daily = pd.DataFrame({
+            "observation_date": [pd.Timestamp("2026-12-01"),
+                                 pd.Timestamp("2026-12-03")],
+            "peak_players": [100, 300],
+        })
+
+        table = exact_values(
+            with_missing_days(daily),
+            {"observation_date": "UTC day", "peak_players": "Peak"},
+            sort_by="observation_date",
+        )
+
+        self.assertEqual(len(table), 3)
+        self.assertEqual(table["UTC day"].iloc[1], pd.Timestamp("2026-12-02"))
+        self.assertTrue(pd.isna(table["Peak"].iloc[1]))
+
+    def test_ascending_and_empty(self):
+        frame = pd.DataFrame({"a": [2, 1]})
+
+        self.assertEqual(
+            exact_values(frame, {"a": "A"}, "a", ascending=True)["A"]
+            .tolist(), [1, 2])
+        self.assertTrue(exact_values(frame.iloc[0:0], {"a": "A"}, "a").empty)

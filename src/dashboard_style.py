@@ -343,6 +343,22 @@ def card(title, caption=None):
     return container
 
 
+def show_exact_values(table, column_config=None):
+    """The numbers behind a chart, in a collapsed "Show exact values" box.
+
+    Goes directly under the chart, never instead of it. Missing values
+    (a day without data) show as "—".
+    """
+    with st.expander("Show exact values"):
+        st.dataframe(
+            table,
+            hide_index=True,
+            width="stretch",
+            column_config=column_config,
+            placeholder="—",
+        )
+
+
 def time_ago(value, now=None):
     if value is None or pd.isna(value):
         return "never"

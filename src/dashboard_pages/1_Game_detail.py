@@ -14,6 +14,7 @@ from dashboard_common import (
 )
 from dashboard_data import (
     build_measurement_series,
+    exact_values,
     latest_share_text,
     latest_values_identical,
     price_steps,
@@ -28,6 +29,7 @@ from dashboard_style import (
     page_header,
     rank_axis,
     show,
+    show_exact_values,
     style,
     tokens,
 )
@@ -110,6 +112,14 @@ latest_players = cached_read_sql(
     """,
     params=(appid,)
 )
+reviews_collected = cached_read_sql(
+    """
+        SELECT MAX(collected_at) AS reviews_collected_at
+        FROM review_observations
+        WHERE appid = %s
+    """,
+    params=(appid,)
+)
 
 # ---- Header ---------------------------------------------------------------
 
@@ -138,6 +148,20 @@ if not reviews.empty and reviews.iloc[-1]["review_score_desc"]:
 
 if badges:
     st.markdown(" ".join(badges))
+
+
+def measured_text(frame, column):
+    """Prague time of a frame's first value, or "—" when there is none."""
+    if frame.empty or pd.isna(frame.iloc[0][column]):
+        return "—"
+    return format_prague_time(frame.iloc[0][column])
+
+
+st.caption(
+    f"Players measured {measured_text(latest_players, 'measured_at')}. "
+    "Reviews from "
+    f"{measured_text(reviews_collected, 'reviews_collected_at')}."
+)
 
 now, average, rank, share, current_price = st.columns(5)
 now.metric(
@@ -263,6 +287,27 @@ with players_tab:
                     )
 
             show(figure)
+            show_exact_values(
+                exact_values(
+                    # Whole players, so the table reads like the chart.
+                    filled.round({"avg_players": 0, "avg_players_7d": 0}),
+                    {"observation_date": "UTC day",
+                     "peak_players": "Peak",
+                     "avg_players": "Average",
+                     "avg_players_7d": "7-day average"},
+                    sort_by="observation_date",
+                    limit=14,
+                ),
+                column_config={
+                    "UTC day": st.column_config.DateColumn(
+                        format="YYYY-MM-DD"),
+                    "Peak": st.column_config.NumberColumn(format="localized"),
+                    "Average": st.column_config.NumberColumn(
+                        format="localized"),
+                    "7-day average": st.column_config.NumberColumn(
+                        format="localized"),
+                },
+            )
 
         if filled["best_rank"].notna().any():
             with card(

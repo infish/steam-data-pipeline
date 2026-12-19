@@ -2,7 +2,7 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
-## Unreleased
+## v1.6.0 — 2026-12-19
 
 ### Added
 
@@ -17,6 +17,13 @@ This file records user-visible changes to the Steam data pipeline.
   under the title, and the run time on the "Most played right now" card.
 - The "With Store details" figure on Overview shows its share of the
   catalog (for example "12.3% of the catalog").
+- "Show exact values" under the main charts: a folded table with the
+  numbers behind Overview's "Most played right now" and "Biggest moves
+  this week", Game detail's "Daily players" (last 14 UTC days, a day
+  without data shows "—") and Trends' "Share of games on sale per day"
+  (last 14 UTC days). The charts stay as they were.
+- Game detail says when the game's players and reviews were last
+  measured, under its name.
 
 ### Changed
 
@@ -24,6 +31,9 @@ This file records user-visible changes to the Steam data pipeline.
   daily peak of at least 2,000 players a week earlier, so a tiny game going
   from 30 to 900 players no longer tops the chart. The caption says how
   many games were compared.
+- Trends' "Deepest discounts now" is now "Deepest discounts at last price
+  check", with a "Since" column: the day the daily price check first saw
+  that price.
 
 ## v1.5.5 — 2026-12-19
 
