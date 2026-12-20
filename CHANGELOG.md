@@ -2,6 +2,18 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## v1.6.3 — 2026-12-20
+
+### Changed
+
+- Overview's game charts are easier to read and to click. Game names are
+  larger and bright, in their own column left of thinner bars. A click on
+  a game's name, its bar or anywhere on its row opens it on Game detail,
+  and the pointer turns into a hand over the chart. Before, only the bar
+  itself opened the game, and nothing showed that it could be clicked.
+  Names longer than 24 characters are shortened with "…"; hovering shows
+  the whole name.
+
 ## v1.6.2 — 2026-12-19
 
 ### Added

@@ -237,6 +237,14 @@ class OverviewTests(unittest.TestCase):
         self.assertEqual(captions.count("Click a game to open its details."),
                          2)
 
+    def test_charts_show_a_hand_pointer(self):
+        app = self.run_page(checks(FRESH))
+
+        self.assertTrue(any(
+            "cursor: pointer" in element.proto.body
+            for element in app.get("html")
+        ))
+
     def test_opening_overview_opens_no_game(self):
         app = self.run_page(checks(FRESH))
 
