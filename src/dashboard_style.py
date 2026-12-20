@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from plotly.subplots import make_subplots
 
 
 FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
@@ -155,6 +156,7 @@ def show(figure, key=None):
     if key is not None:
         clickable = {"key": key, "on_select": "rerun",
                      "selection_mode": "points"}
+        st.html(f"<style>{CLICKABLE_CHART_CSS}</style>")
 
     return st.plotly_chart(
         figure,
@@ -213,20 +215,11 @@ def line(df, x, series, height=320, y_title=None, x_title=None,
 
 
 def hbar(df, value, label, height=None, x_title=None, value_format=",.0f",
-         color=None, hover_columns=(), click_column=None):
-    """A horizontal bar chart, largest at the top, one color.
-
-    click_column (e.g. "appid") rides along as each bar's last customdata
-    value, so a clicked bar can say which game it is.
-    """
+         color=None, hover_columns=()):
+    """A horizontal bar chart, largest at the top, one color."""
     t = tokens()
     df = df.sort_values(value)
-    customdata_columns = list(hover_columns)
-
-    if click_column is not None:
-        customdata_columns.append(click_column)
-
-    customdata = df[customdata_columns] if customdata_columns else None
+    customdata = df[list(hover_columns)] if hover_columns else None
     hover_extra = "".join(
         f"<br>{column.replace('_', ' ')}: %{{customdata[{i}]}}"
         for i, column in enumerate(hover_columns)
@@ -246,6 +239,71 @@ def hbar(df, value, label, height=None, x_title=None, value_format=",.0f",
           legend=False, x_title=x_title)
     figure.update_xaxes(showgrid=True, **count_ticks(df[value].max()))
     figure.update_yaxes(showgrid=False)
+    return figure
+
+
+# Over a clickable chart's plot area the pointer is a hand: every row there
+# opens a game (game_bars uses hovermode "y").
+CLICKABLE_CHART_CSS = (
+    ".stPlotlyChart .nsewdrag { cursor: pointer !important; }"
+)
+NAME_LENGTH = 24
+
+
+def short_name(name, limit=NAME_LENGTH):
+    """A name cut to `limit` characters with "…"; the hover keeps it whole."""
+    name = str(name)
+    return name if len(name) <= limit else name[:limit - 1].rstrip() + "…"
+
+
+def game_bars(df, value, label, appid, hovertemplate, colors=None,
+              customdata_columns=(), x_title=None):
+    """Horizontal bars for games that open on a click, largest at the top.
+
+    The names sit in their own column left of the bars, in bright text, and
+    are clickable too: each name is the text of an invisible bar. With
+    hovermode "y" a click anywhere on a row picks that game. Every trace
+    carries the appid as its last customdata value; hovertemplate uses %{y}
+    (the full name), %{x} and %{customdata[i]} for customdata_columns.
+    colors is one color or a list with one per row, in the order of `df`
+    sorted by `value`.
+    """
+    t = tokens()
+    df = df.sort_values(value)
+    customdata = df[[*customdata_columns, appid]].to_numpy()
+    rows = len(df)
+    figure = make_subplots(rows=1, cols=2, shared_yaxes=True,
+                           column_widths=[0.4, 0.6],
+                           horizontal_spacing=0.02)
+    figure.add_trace(go.Bar(
+        x=[1] * rows,
+        y=df[label],
+        orientation="h",
+        width=1,
+        marker={"color": "rgba(0,0,0,0)"},
+        text=[short_name(name) for name in df[label]],
+        textposition="inside",
+        insidetextanchor="end",
+        textfont={"color": t.ink, "size": 14},
+        constraintext="none",
+        customdata=customdata,
+        hoverinfo="none",
+    ), row=1, col=1)
+    figure.add_trace(go.Bar(
+        x=df[value],
+        y=df[label],
+        orientation="h",
+        marker={"color": colors or t.series[0]},
+        customdata=customdata,
+        hovertemplate=hovertemplate + "<extra></extra>",
+    ), row=1, col=2)
+    style(figure, height=max(220, 30 * rows + 40), legend=False)
+    figure.update_layout(hovermode="y", bargap=0.5,
+                         uniformtext={"minsize": 13, "mode": "show"})
+    figure.update_yaxes(showticklabels=False, showgrid=False)
+    figure.update_xaxes(range=[0, 1], visible=False, row=1, col=1)
+    figure.update_xaxes(showgrid=True, title={"text": x_title},
+                        row=1, col=2)
     return figure
 
 

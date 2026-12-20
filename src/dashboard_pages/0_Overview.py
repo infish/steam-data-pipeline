@@ -3,7 +3,6 @@
 from datetime import datetime, timezone
 
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
 
 from dashboard_common import (
@@ -28,12 +27,12 @@ from dashboard_data import (
 from dashboard_style import (
     card,
     compact,
-    hbar,
+    count_ticks,
+    game_bars,
     is_late,
     page_header,
     show,
     show_exact_values,
-    style,
     tokens,
 )
 
@@ -210,17 +209,25 @@ with left:
             st.info("No player data yet.")
         else:
             st.caption(CLICK_HINT)
-            open_game(chart_clicked_appid(show(
-                hbar(
-                    current,
-                    "current_players",
-                    "name",
-                    x_title="Current players",
-                    hover_columns=("player_rank",),
-                    click_column="appid",
+            figure = game_bars(
+                current,
+                "current_players",
+                "name",
+                "appid",
+                hovertemplate=(
+                    "<b>%{y}</b><br>%{x:,.0f} players"
+                    "<br>rank %{customdata[0]}"
                 ),
-                key="most_played_chart",
-            )))
+                customdata_columns=("player_rank",),
+                x_title="Current players",
+            )
+            figure.update_xaxes(
+                **count_ticks(current["current_players"].max()),
+                row=1, col=2,
+            )
+            open_game(chart_clicked_appid(
+                show(figure, key="most_played_chart")
+            ))
             table, appids = game_table(
                 current,
                 {"player_rank": "Rank", "name": "Game",
@@ -267,25 +274,25 @@ with right:
             )
         else:
             t = tokens()
-            figure = go.Figure(go.Bar(
-                x=movers["peak_change_pct_wow"],
-                y=movers["name"],
-                orientation="h",
-                marker={"color": [
-                    t.rise if value >= 0 else t.fall
-                    for value in movers["peak_change_pct_wow"]
-                ]},
-                # The appid, last, tells a click which game it was.
-                customdata=movers[["peak_players", "appid"]],
+            figure = game_bars(
+                movers,
+                "peak_change_pct_wow",
+                "name",
+                "appid",
                 hovertemplate=(
                     "<b>%{y}</b><br>%{x:+.1f}% vs a week earlier"
-                    "<br>daily peak %{customdata[0]:,.0f}<extra></extra>"
+                    "<br>daily peak %{customdata[0]:,.0f}"
                 ),
-            ))
-            style(figure, height=max(220, 30 * len(movers) + 40),
-                  legend=False, x_title="Change in daily peak (%)")
-            figure.update_xaxes(showgrid=True, zeroline=True,
-                                zerolinecolor=t.axis, ticksuffix="%")
+                colors=[
+                    t.rise if value >= 0 else t.fall
+                    for value in movers.sort_values(
+                        "peak_change_pct_wow")["peak_change_pct_wow"]
+                ],
+                customdata_columns=("peak_players",),
+                x_title="Change in daily peak (%)",
+            )
+            figure.update_xaxes(zeroline=True, zerolinecolor=t.axis,
+                                ticksuffix="%", row=1, col=2)
             st.caption(CLICK_HINT)
             open_game(chart_clicked_appid(
                 show(figure, key="biggest_moves_chart")

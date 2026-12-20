@@ -4,7 +4,8 @@ from datetime import datetime
 import pandas as pd
 
 from dashboard_style import (
-    compact, count_ticks, is_late, rank_axis, run_badge, time_ago,
+    CLICKABLE_CHART_CSS, compact, count_ticks, game_bars, is_late, rank_axis,
+    run_badge, time_ago, tokens,
 )
 
 
@@ -106,6 +107,79 @@ class IsLateTests(unittest.TestCase):
         self.assertTrue(is_late("players_hourly", two_hours_ago, NOW))
         self.assertFalse(is_late("players_hourly", one_hour_ago, NOW))
         self.assertFalse(is_late("players_hourly", None, NOW))
+
+
+class GameBarsTests(unittest.TestCase):
+    """Overview's clickable game charts: names in their own column."""
+
+    def games(self):
+        return pd.DataFrame({
+            "appid": [570, 730, 1],
+            "name": ["Dota 2", "Counter-Strike 2",
+                     "Warhammer 40,000: Dawn of War IV - Deluxe Edition"],
+            "players": [600, 1200, 5],
+            "rank": [2, 1, 3],
+        })
+
+    def figure(self):
+        return game_bars(
+            self.games(), "players", "name", "appid",
+            hovertemplate="<b>%{y}</b><br>%{x:,.0f}",
+            customdata_columns=("rank",),
+        )
+
+    def test_names_are_their_own_trace_with_bright_text(self):
+        names = self.figure().data[0]
+
+        # Smallest first: plotly draws the first row at the bottom, so the
+        # largest is on top.
+        self.assertEqual(list(names.y), [
+            "Warhammer 40,000: Dawn of War IV - Deluxe Edition",
+            "Dota 2", "Counter-Strike 2",
+        ])
+        self.assertEqual(names.textfont.color, tokens().ink)
+
+    def test_long_names_are_shortened(self):
+        text = list(self.figure().data[0].text)
+
+        self.assertEqual(text[1:], ["Dota 2", "Counter-Strike 2"])
+        self.assertTrue(text[0].endswith("…"))
+        self.assertLessEqual(len(text[0]), 24)
+
+    def test_every_trace_carries_the_appid_last(self):
+        for trace in self.figure().data:
+            self.assertEqual([row[-1] for row in trace.customdata],
+                             [1, 570, 730])
+
+    def test_bars_keep_their_hover_columns_first(self):
+        bars = self.figure().data[1]
+
+        self.assertEqual([row[0] for row in bars.customdata], [3, 2, 1])
+        self.assertEqual(list(bars.x), [5, 600, 1200])
+
+    def test_a_click_anywhere_on_a_row_picks_that_game(self):
+        self.assertEqual(self.figure().layout.hovermode, "y")
+
+    def test_axis_tick_names_are_hidden(self):
+        layout = self.figure().layout
+
+        self.assertFalse(layout.yaxis.showticklabels)
+
+    def test_bars_are_thinner(self):
+        self.assertGreaterEqual(self.figure().layout.bargap, 0.5)
+
+    def test_colors_per_bar(self):
+        figure = game_bars(
+            self.games(), "players", "name", "appid",
+            hovertemplate="%{x}", colors=["#111111", "#222222", "#333333"],
+        )
+
+        self.assertEqual(list(figure.data[1].marker.color),
+                         ["#111111", "#222222", "#333333"])
+
+    def test_pointer_css_targets_plotly_charts(self):
+        self.assertIn("cursor: pointer", CLICKABLE_CHART_CSS)
+        self.assertIn("nsewdrag", CLICKABLE_CHART_CSS)
 
 
 if __name__ == "__main__":
