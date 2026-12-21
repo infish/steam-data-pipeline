@@ -25,6 +25,7 @@ from dashboard_data import (
     top_movers,
 )
 from dashboard_style import (
+    as_text,
     card,
     compact,
     count_ticks,
@@ -275,20 +276,21 @@ with right:
         else:
             t = tokens()
             figure = game_bars(
-                movers,
+                movers.assign(change_text=as_text(
+                    movers["peak_change_pct_wow"], "{:+.1f}%")),
                 "peak_change_pct_wow",
                 "name",
                 "appid",
                 hovertemplate=(
-                    "<b>%{y}</b><br>%{x:+.1f}% vs a week earlier"
-                    "<br>daily peak %{customdata[0]:,.0f}"
+                    "<b>%{y}</b><br>%{customdata[0]} vs a week earlier"
+                    "<br>daily peak %{customdata[1]:,.0f}"
                 ),
                 colors=[
                     t.rise if value >= 0 else t.fall
                     for value in movers.sort_values(
                         "peak_change_pct_wow")["peak_change_pct_wow"]
                 ],
-                customdata_columns=("peak_players",),
+                customdata_columns=("change_text", "peak_players"),
                 x_title="Change in daily peak (%)",
             )
             figure.update_xaxes(zeroline=True, zerolinecolor=t.axis,

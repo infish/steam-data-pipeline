@@ -1,11 +1,14 @@
+import re
 import unittest
 from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
 
 import pandas as pd
 
 from dashboard_style import (
-    CLICKABLE_CHART_CSS, compact, count_ticks, game_bars, is_late, rank_axis,
-    run_badge, time_ago, tokens,
+    CLICKABLE_CHART_CSS, as_text, compact, count_ticks, game_bars, hbar,
+    is_late, rank_axis, run_badge, time_ago, tokens,
 )
 
 
@@ -184,3 +187,50 @@ class GameBarsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+SRC = Path(__file__).resolve().parent.parent / "src"
+
+
+class HoverNumberTests(unittest.TestCase):
+    def test_as_text_rounds_and_keeps_the_sign(self):
+        self.assertEqual(
+            as_text([-87.17439466856564, 12.34, 0], "{:+.1f}"),
+            ["-87.2", "+12.3", "+0.0"],
+        )
+
+    def test_as_text_handles_decimals_and_missing_values(self):
+        self.assertEqual(
+            as_text([Decimal("78.45"), None, float("nan")], "{:.1f}%"),
+            ["78.5%", "—", "—"],
+        )
+
+    def test_hbar_hover_lines_are_rounded_text(self):
+        genres = pd.DataFrame({
+            "genre": ["Action", "Indie"],
+            "game_count": [10, 30],
+            "avg_review_score": [Decimal("78.45"), None],
+            "top100_games": [3, 1200],
+        })
+        figure = hbar(genres, "game_count", "genre", hover_lines=(
+            ("average review score:", "avg_review_score", "{:.1f}%"),
+            ("in the top 100:", "top100_games", "{:,.0f}"),
+        ))
+        bar = figure.data[0]
+        self.assertIn("average review score: %{customdata[0]}",
+                      bar.hovertemplate)
+        # Sorted smallest first: Action (10), then Indie (30).
+        self.assertEqual(bar.customdata.tolist(),
+                         [["78.5%", "3"], ["—", "1,200"]])
+
+    def test_no_chart_uses_a_signed_decimal_hover_format(self):
+        # Plotly ignores formats like %{x:+.1f} and shows every digit;
+        # format such numbers with as_text instead.
+        broken = re.compile(r"%\{[^}:]*:[+\- (][^}]*\.\d+~?f\}")
+        offenders = [
+            f"{path.name}: {match.group()}"
+            for path in [SRC / "dashboard_style.py",
+                         *sorted((SRC / "dashboard_pages").glob("*.py"))]
+            for match in broken.finditer(path.read_text(encoding="utf-8"))
+        ]
+        self.assertEqual(offenders, [])

@@ -14,6 +14,7 @@ from dashboard_data import (
     weekly_pattern,
 )
 from dashboard_style import (
+    as_text,
     card,
     compact,
     diverging_hbar,
@@ -488,14 +489,16 @@ with reviews_tab:
                 mood["mood_points"].abs().sort_values(ascending=False).index
             ).head(2 * MOVES_SHOWN)
             show(diverging_hbar(
-                shown, "mood_points", "name",
+                shown.assign(mood_text=as_text(shown["mood_points"],
+                                               "{:+.1f}")),
+                "mood_points", "name",
                 x_title="Recent minus lifetime positive share (points)",
-                hovertemplate="<b>%{y}</b><br>%{x:+.1f} points<br>recent "
-                              "%{customdata[0]:.0f}% positive of "
+                hovertemplate="<b>%{y}</b><br>%{customdata[3]} points<br>"
+                              "recent %{customdata[0]:.0f}% positive of "
                               "%{customdata[1]:,} new reviews<br>lifetime "
                               "%{customdata[2]:.0f}%",
                 customdata_columns=("recent_share", "new_reviews",
-                                    "lifetime_share"),
+                                    "lifetime_share", "mood_text"),
                 suffix="",
             ))
 
@@ -536,13 +539,16 @@ with updates_tab:
             "more players; red: fewer."
         ):
             show(diverging_hbar(
-                shown, "change_pct", "label",
+                shown.assign(change_text=as_text(shown["change_pct"],
+                                                 "{:+.1f}%")),
+                "change_pct", "label",
                 x_title="Change in average daily players (%)",
-                hovertemplate="<b>%{y}</b><br>%{customdata[0]}<br>%{x:+.1f}%: "
+                hovertemplate="<b>%{y}</b><br>%{customdata[0]}<br>"
+                              "%{customdata[3]}: "
                               "%{customdata[1]:,.0f} → %{customdata[2]:,.0f} "
                               "players a day",
                 customdata_columns=("title", "avg_players_7d_before",
-                                    "avg_players_7d_after"),
+                                    "avg_players_7d_after", "change_text"),
             ))
 
 cache_note()
