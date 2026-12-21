@@ -2,6 +2,21 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## Unreleased
+
+### Fixed
+
+- Hover labels on charts with a plus or minus sign now round to one
+  decimal place. Overview "Biggest moves this week", Trends "Biggest mood
+  swings" and Trends "Players in the week after an update" showed every
+  digit, like "-87.17439466856564 points"; they now show "-87.2 points".
+  Plotly ignores a hover format that has both a sign and decimals, so
+  these numbers are now formatted before they reach the chart, and a test
+  stops that format from coming back.
+- Market explorer's genre and tag charts show tidy hover lines:
+  "average review score: 78.5%", "in the top 100: 3" and "tag votes:
+  12,345", instead of raw column names and two decimals.
+
 ## v1.6.3 — 2026-12-20
 
 ### Changed

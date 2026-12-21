@@ -214,16 +214,44 @@ def line(df, x, series, height=320, y_title=None, x_title=None,
     return figure
 
 
+def as_text(values, fmt):
+    """Format each value with a Python format string, "—" when missing.
+
+    For hover labels: Plotly ignores a hovertemplate format with both a
+    sign and decimals (x formatted "+.1f" shows -87.17439466856564), so such
+    numbers are formatted here and shown as text, e.g.
+    as_text(values, "{:+.1f}").
+    """
+    # MySQL DECIMAL columns arrive as Decimal, which rounds 78.45 down
+    # (half to even); as a float it rounds to 78.5 like the tables do.
+    return [
+        "—" if value is None or pd.isna(value) else fmt.format(float(value))
+        for value in values
+    ]
+
+
 def hbar(df, value, label, height=None, x_title=None, value_format=",.0f",
-         color=None, hover_columns=()):
-    """A horizontal bar chart, largest at the top, one color."""
+         color=None, hover_lines=()):
+    """A horizontal bar chart, largest at the top, one color.
+
+    hover_lines adds a line per (label, column, fmt) under the value, e.g.
+    ("average review score:", "avg_review_score", "{:.1f}%").
+    """
     t = tokens()
     df = df.sort_values(value)
-    customdata = df[list(hover_columns)] if hover_columns else None
-    hover_extra = "".join(
-        f"<br>{column.replace('_', ' ')}: %{{customdata[{i}]}}"
-        for i, column in enumerate(hover_columns)
-    )
+    customdata = None
+    hover_extra = ""
+
+    if hover_lines:
+        customdata = pd.DataFrame({
+            i: as_text(df[column], fmt)
+            for i, (_, column, fmt) in enumerate(hover_lines)
+        }).to_numpy()
+        hover_extra = "".join(
+            f"<br>{name} %{{customdata[{i}]}}"
+            for i, (name, _, _) in enumerate(hover_lines)
+        )
+
     figure = go.Figure(go.Bar(
         x=df[value],
         y=df[label],

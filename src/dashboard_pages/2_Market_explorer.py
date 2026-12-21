@@ -97,7 +97,10 @@ with genre_tab:
                 "game_count",
                 "genre",
                 x_title="Games",
-                hover_columns=("avg_review_score", "top100_games"),
+                hover_lines=(
+                    ("average review score:", "avg_review_score", "{:.1f}%"),
+                    ("in the top 100:", "top100_games", "{:,.0f}"),
+                ),
             ))
 
         with card("Genre details"):
@@ -148,7 +151,7 @@ with tag_tab:
                 "game_count",
                 "tag",
                 x_title="Games",
-                hover_columns=("total_votes",),
+                hover_lines=(("tag votes:", "total_votes", "{:,.0f}"),),
             ))
 
         with card("Tag details"):
