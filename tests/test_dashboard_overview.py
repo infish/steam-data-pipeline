@@ -141,10 +141,10 @@ class OverviewTests(unittest.TestCase):
         app = self.run_page(checks(FRESH))
         captions = [c.value for c in app.caption]
 
-        self.assertIn("Latest player snapshot 2026-12-19 17:37 CET",
+        self.assertIn("Latest player snapshot 19 Dec 2026, 17:37 CET",
                       captions)
         self.assertTrue(any(
-            "Valve concurrent players, run of 2026-12-19 17:37 CET (top 15)."
+            "Valve concurrent players, run of 19 Dec 2026, 17:37 CET (top 15)."
             in text
             for text in [m.value for m in app.markdown] + captions
         ))
@@ -183,7 +183,7 @@ class OverviewTests(unittest.TestCase):
 
         self.assertEqual(len(app.exception), 0)
         self.assertIn(
-            "Daily peak, UTC day 2026-12-18 vs a week earlier. Only games "
+            "Daily peak, UTC day 18 Dec 2026 vs a week earlier. Only games "
             "with a prior peak of at least 2,000 players. 2 games compared.",
             captions,
         )

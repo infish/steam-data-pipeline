@@ -5,7 +5,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from dashboard_common import cache_note, cached_read_sql, to_prague
+from dashboard_common import cache_note, cached_read_sql, day_text, to_prague
 from dashboard_data import (
     WEEKDAYS,
     exact_values,
@@ -14,13 +14,17 @@ from dashboard_data import (
     weekly_pattern,
 )
 from dashboard_style import (
+    DATE_COLUMN,
     as_text,
     card,
     compact,
+    date_axis,
     diverging_hbar,
+    hour_axis,
     line,
     page_header,
     show,
+    short_name,
     show_exact_values,
     style,
     tokens,
@@ -84,14 +88,18 @@ with activity_tab:
             "Busiest hour this week",
             compact(busiest["players"]),
             border=True,
-            help=f"{busiest['measured_at']:%a %d %b, %H:%M} Prague time: "
+            help=f"{busiest['measured_at']:%a} "
+                 f"{day_text(busiest['measured_at'])}, "
+                 f"{busiest['measured_at']:%H:%M} Prague time: "
                  f"{busiest['players']:,.0f} players in the top-100 games.",
         )
         low.metric(
             "Quietest hour this week",
             compact(quietest["players"]),
             border=True,
-            help=f"{quietest['measured_at']:%a %d %b, %H:%M} Prague time.",
+            help=f"{quietest['measured_at']:%a} "
+                 f"{day_text(quietest['measured_at'])}, "
+                 f"{quietest['measured_at']:%H:%M} Prague time.",
         )
         swing.metric(
             "Daily swing",
@@ -111,11 +119,8 @@ with activity_tab:
             ]
             figure = line(
                 recent, "measured_at", {"players": "Players"},
-                height=300, y_title="Players", y_format="~s",
-                x_format="%a %d %b %H:%M",
+                height=300, dates="time",
             )
-            # 24 points a day: a dot on each would bury the line.
-            figure.update_traces(mode="lines")
             show(figure)
 
         with card(
@@ -133,14 +138,16 @@ with activity_tab:
                 xgap=2,
                 ygap=2,
                 hoverongaps=False,
-                colorbar={"title": {"text": "Players"}, "tickformat": "~s",
-                          "outlinewidth": 0, "thickness": 12},
+                # The caption explains the colors; a scale would take a
+                # quarter of a phone's width.
+                showscale=False,
                 hovertemplate="%{y} %{x}:00<br>%{z:,.0f} players on "
                               "average<extra></extra>",
             ))
             style(figure, height=320, legend=False, x_title="Hour (Prague)")
             figure.update_yaxes(autorange="reversed", showgrid=False)
             figure.update_xaxes(showgrid=False, showline=False)
+            hour_axis(figure)
             show(figure)
             busiest_slot = pattern.stack().idxmax()
             quietest_slot = pattern.stack().idxmin()
@@ -174,8 +181,8 @@ with activity_tab:
                 marker={"color": tokens().series[0]},
                 hovertemplate="%{y} games peak at %{x}:00<extra></extra>",
             ))
-            style(figure, height=260, legend=False, x_title="Hour (Prague)",
-                  y_title="Games")
+            style(figure, height=260, legend=False, x_title="Hour (Prague)")
+            hour_axis(figure)
             figure.update_yaxes(tickformat=",d")
             show(figure)
 
@@ -223,7 +230,7 @@ with charts_tab:
         always.metric(
             "Never left", f"{int(stayers)}", border=True,
             help=f"Games in the top 100 on every day since "
-                 f"{first_day:%d %b %Y}, when daily charts were first "
+                 f"{day_text(first_day)}, when daily charts were first "
                  "recorded.",
         )
 
@@ -232,7 +239,7 @@ with charts_tab:
         with left:
             with card(
                 "Biggest climbers and fallers",
-                f"Valve's top 100 by daily peak players, {day:%d %b %Y} "
+                f"Valve's top 100 by daily peak players, {day_text(day)} "
                 "(UTC day), against a week earlier. Blue: climbed; red: "
                 "fell."
             ):
@@ -245,7 +252,6 @@ with charts_tab:
                     ).head(MOVES_SHOWN)
                     show(diverging_hbar(
                         shown, "places_moved", "name",
-                        x_title="Places moved in a week",
                         hovertemplate="<b>%{y}</b><br>%{x:+d} places: "
                                       "#%{customdata[0]} → "
                                       "#%{customdata[1]}",
@@ -311,7 +317,7 @@ with sales_tab:
     else:
         sales["share"] = sales["on_sale"] / sales["priced"] * 100
         last_day = sales.iloc[-1]
-        close = f"At the {pd.Timestamp(last_day['day']):%d %b %Y} close (UTC)"
+        close = f"At the {day_text(last_day['day'])} close (UTC)"
 
         now, deepest_day, discount = st.columns(3)
         now.metric(
@@ -326,7 +332,7 @@ with sales_tab:
         top_day = sales.loc[sales["share"].idxmax()]
         deepest_day.metric(
             "Biggest sale day", f"{top_day['share']:.0f}%", border=True,
-            help=f"{pd.Timestamp(top_day['day']):%d %b %Y}: "
+            help=f"{day_text(top_day['day'])}: "
                  f"{int(top_day['on_sale']):,} of {int(top_day['priced']):,} "
                  "priced games on sale, the most since price history began.",
         )
@@ -351,13 +357,13 @@ with sales_tab:
                 y=sales["share"],
                 marker={"color": tokens().series[0]},
                 customdata=sales[["on_sale", "priced", "avg_discount"]],
-                hovertemplate="%{x|%a %d %b}<br>%{y:.0f}% on sale: "
+                hovertemplate="%{x|%a %-d %b %Y}<br>%{y:.0f}% on sale: "
                               "%{customdata[0]:,} of %{customdata[1]:,} "
                               "priced games<br>average discount "
                               "%{customdata[2]:.0f}%<extra></extra>",
             ))
-            style(figure, height=300, legend=False,
-                  y_title="Games on sale (%)")
+            style(figure, height=300, legend=False)
+            date_axis(figure)
             figure.update_yaxes(ticksuffix="%", rangemode="tozero")
             show(figure)
             show_exact_values(
@@ -370,7 +376,7 @@ with sales_tab:
                 ),
                 column_config={
                     "UTC day": st.column_config.DateColumn(
-                        format="YYYY-MM-DD"),
+                        format=DATE_COLUMN),
                     "On sale": st.column_config.NumberColumn(
                         format="localized"),
                     "Priced": st.column_config.NumberColumn(
@@ -416,7 +422,7 @@ with sales_tab:
                         "full_price": st.column_config.NumberColumn(
                             "Full price", format="$%.2f"),
                         "since": st.column_config.DateColumn(
-                            "Since", format="YYYY-MM-DD"),
+                            "Since", format=DATE_COLUMN),
                     },
                 )
 
@@ -492,7 +498,6 @@ with reviews_tab:
                 shown.assign(mood_text=as_text(shown["mood_points"],
                                                "{:+.1f}")),
                 "mood_points", "name",
-                x_title="Recent minus lifetime positive share (points)",
                 hovertemplate="<b>%{y}</b><br>%{customdata[3]} points<br>"
                               "recent %{customdata[0]:.0f}% positive of "
                               "%{customdata[1]:,} new reviews<br>lifetime "
@@ -521,9 +526,10 @@ with updates_tab:
             "for games with daily player data on both sides."
         )
     else:
-        impact["label"] = (
-            impact["name"] + " · "
-            + pd.to_datetime(impact["event_time"]).dt.strftime("%d %b")
+        days = impact["event_time"].map(day_text)
+        impact["label"] = impact["name"] + " · " + days
+        impact["tick_text"] = (
+            impact["name"].map(short_name) + "<br>" + days
         )
         shown = impact.reindex(
             impact["change_pct"].abs().sort_values(ascending=False).index
@@ -542,13 +548,13 @@ with updates_tab:
                 shown.assign(change_text=as_text(shown["change_pct"],
                                                  "{:+.1f}%")),
                 "change_pct", "label",
-                x_title="Change in average daily players (%)",
                 hovertemplate="<b>%{y}</b><br>%{customdata[0]}<br>"
                               "%{customdata[3]}: "
                               "%{customdata[1]:,.0f} → %{customdata[2]:,.0f} "
                               "players a day",
                 customdata_columns=("title", "avg_players_7d_before",
                                     "avg_players_7d_after", "change_text"),
+                tick_text="tick_text",
             ))
 
 cache_note()
