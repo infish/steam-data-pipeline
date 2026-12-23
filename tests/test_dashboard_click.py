@@ -1,10 +1,15 @@
-"""Clicking a game on Overview opens it on Game detail."""
+"""Which game Game detail opens: a clicked one, or one with data."""
 
 import unittest
 
 import pandas as pd
 
-from dashboard_data import chart_clicked_appid, query_appid, table_clicked_appid
+from dashboard_data import (
+    chart_clicked_appid,
+    games_worth_opening,
+    query_appid,
+    table_clicked_appid,
+)
 
 
 class QueryAppidTests(unittest.TestCase):
@@ -24,6 +29,33 @@ class QueryAppidTests(unittest.TestCase):
 
     def test_repeated_parameter_uses_the_last_value(self):
         self.assertEqual(query_appid(["10", "730"], self.KNOWN), 730)
+
+
+class GamesWorthOpeningTests(unittest.TestCase):
+    KNOWN = [10, 620, 730]
+
+    def games(self, *rows):
+        return games_worth_opening(
+            pd.DataFrame(list(rows),
+                         columns=["appid", "recent_days", "is_current"]),
+            self.KNOWN,
+        )
+
+    def test_games_with_a_week_of_current_data(self):
+        self.assertEqual(self.games((10, 7, 1), (620, 6, 1), (730, 14, 1)),
+                         [10, 730])
+
+    def test_a_game_no_longer_measured_is_left_out(self):
+        self.assertEqual(self.games((10, 9, 0), (730, 14, 1)), [730])
+
+    def test_too_little_data_everywhere_gives_any_game_with_players(self):
+        self.assertEqual(self.games((10, 1, 1), (620, 0, 0)), [10, 620])
+
+    def test_no_player_data_gives_the_first_known_game(self):
+        self.assertEqual(self.games(), [10])
+
+    def test_games_missing_from_the_dropdown_are_left_out(self):
+        self.assertEqual(self.games((999, 14, 1), (730, 14, 1)), [730])
 
 
 class ChartClickTests(unittest.TestCase):

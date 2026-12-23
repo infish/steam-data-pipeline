@@ -24,8 +24,16 @@ def daily_with_a_gap():
     })
 
 
-def fake_read_sql(review_time=REVIEWS_COLLECTED, daily=daily_with_a_gap):
+def player_days(rows=()):
+    """One (appid, recent_days, is_current) row per game with player data."""
+    return pd.DataFrame(list(rows),
+                        columns=["appid", "recent_days", "is_current"])
+
+
+def fake_read_sql(review_time=REVIEWS_COLLECTED, daily=daily_with_a_gap,
+                  with_players=()):
     answers = {
+        "AS recent_days": lambda: player_days(with_players),
         "FROM games\n    WHERE EXISTS": lambda: pd.DataFrame(
             {"appid": [10, 730], "name": ["Game A", "Game B"]}),
         "FROM mart_player_trends": daily,
@@ -125,11 +133,41 @@ class GameDetailPageTests(unittest.TestCase):
         self.assertEqual(app.selectbox[0].value, 730)
         self.assertEqual(app.header[0].value, "Game B")
 
-    def test_unknown_appid_falls_back_to_the_first_game(self):
-        app = self.run_page(fake_read_sql(), appid="999")
+    def test_opens_on_a_game_with_player_data(self):
+        # Game A comes first by name but has no player data.
+        app = self.run_page(fake_read_sql(with_players=[(730, 14, 1)]))
 
         self.assertEqual(len(app.exception), 0)
-        self.assertEqual(app.selectbox[0].value, 10)
+        self.assertEqual(app.header[0].value, "Game B")
+        self.assertEqual(app.query_params["appid"], ["730"])
+
+    def test_unknown_appid_opens_a_game_with_player_data(self):
+        app = self.run_page(fake_read_sql(with_players=[(730, 14, 1)]),
+                            appid="999")
+
+        self.assertEqual(app.header[0].value, "Game B")
+
+    def test_a_chosen_game_without_player_data_still_opens(self):
+        app = self.run_page(fake_read_sql(with_players=[(730, 14, 1)]),
+                            appid="10")
+
+        self.assertEqual(app.header[0].value, "Game A")
+
+    def test_no_player_data_at_all_opens_the_first_game(self):
+        app = self.run_page(fake_read_sql())
+
+        self.assertEqual(len(app.exception), 0)
+        self.assertEqual(app.header[0].value, "Game A")
+
+    def test_the_random_game_stays_when_the_page_reruns(self):
+        read_sql = fake_read_sql(with_players=[(10, 14, 1), (730, 14, 1)])
+        app = self.run_page(read_sql)
+        opened = app.header[0].value
+
+        with patch.object(dashboard_common, "read_sql", read_sql):
+            for _ in range(10):
+                app.run()
+                self.assertEqual(app.header[0].value, opened)
 
     def test_address_follows_the_chosen_game(self):
         app = self.run_page(fake_read_sql())

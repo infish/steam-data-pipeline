@@ -1,5 +1,7 @@
 """Game detail: one game's players, reviews, price, updates and attributes."""
 
+import random
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -15,6 +17,7 @@ from dashboard_common import (
 from dashboard_data import (
     build_measurement_series,
     exact_values,
+    games_worth_opening,
     latest_share_text,
     latest_values_identical,
     price_steps,
@@ -60,10 +63,28 @@ names = dict(zip(games["appid"].astype(int), games["name"]))
 # A game clicked on Overview arrives as ?appid=730. The address follows the
 # dropdown, so a game's page can be bookmarked or shared.
 wanted = query_appid(st.query_params.get_all("appid"), names)
+opened = wanted
+
+if opened is None:
+    # Opened without a game: show a random one that has player data. The
+    # choice stays outside the query cache, so each visit gets a new game.
+    opened = random.choice(games_worth_opening(
+        cached_read_sql("""
+            SELECT appid,
+                   SUM(observation_date >= UTC_DATE() - INTERVAL 13 DAY)
+                       AS recent_days,
+                   MAX(observation_date) >= UTC_DATE() - INTERVAL 1 DAY
+                       AS is_current
+            FROM mart_player_trends
+            GROUP BY appid
+        """),
+        names,
+    ))
+
 appid = st.selectbox(
     "Game",
     list(names),
-    index=list(names).index(wanted) if wanted is not None else 0,
+    index=list(names).index(opened),
     format_func=lambda value: f"{names[value]} ({value})",
     label_visibility="collapsed",
 )

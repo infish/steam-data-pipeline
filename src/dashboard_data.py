@@ -564,7 +564,7 @@ def query_appid(value, known_appids):
 
     value is st.query_params' raw value: text, a list when the parameter is
     repeated (the last one wins), or None. Returns None for a missing,
-    broken or unknown id, so the page falls back to its first game.
+    broken or unknown id, so the page picks a game itself.
     """
     if isinstance(value, (list, tuple)):
         value = value[-1] if value else None
@@ -575,6 +575,26 @@ def query_appid(value, known_appids):
         return None
 
     return appid if appid in set(known_appids) else None
+
+
+def games_worth_opening(player_days, known_appids):
+    """The games Game detail may open by itself, never an empty list.
+
+    player_days has one row per game with player data: appid, recent_days
+    (days with data in the last 14) and is_current (measured today or
+    yesterday). Prefers current games with at least a week of data, so the
+    page has charts to show; then any game with player data; then the first
+    known game.
+    """
+    known = list(known_appids)
+    usable = player_days[player_days["appid"].isin(known)]
+    good = usable[(usable["recent_days"] >= 7) & (usable["is_current"] == 1)]
+
+    for games in (good, usable):
+        if not games.empty:
+            return [int(appid) for appid in games["appid"]]
+
+    return known[:1]
 
 
 def chart_clicked_appid(event):
