@@ -7,8 +7,8 @@ from pathlib import Path
 import pandas as pd
 
 from dashboard_style import (
-    CLICKABLE_CHART_CSS, as_text, compact, count_ticks, game_bars, hbar,
-    is_late, rank_axis, run_badge, time_ago, tokens,
+    CLICKABLE_CHART_CSS, as_text, compact, count_ticks, game_art_css,
+    game_bars, hbar, is_late, rank_axis, run_badge, time_ago, tokens,
 )
 
 
@@ -25,6 +25,22 @@ class CompactTests(unittest.TestCase):
         self.assertEqual(compact(950), "950")
         self.assertEqual(compact(None), "N/A")
         self.assertEqual(compact(float("nan")), "N/A")
+
+
+class GameArtCssTests(unittest.TestCase):
+    def test_uses_the_games_own_art_with_the_store_background_behind(self):
+        css = game_art_css(730)
+
+        # The first image is on top; the second shows when it is missing.
+        self.assertLess(css.index("/apps/730/library_hero.jpg"),
+                        css.index("/storepagebackground/app/730"))
+
+    def test_only_a_whole_number_reaches_the_css(self):
+        with self.assertRaises(ValueError):
+            game_art_css('730"); } body { display: none')
+
+    def test_leaves_no_placeholder_behind(self):
+        self.assertNotIn("__", game_art_css(730))
 
 
 class CountTicksTests(unittest.TestCase):

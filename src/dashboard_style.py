@@ -411,6 +411,49 @@ def compact(value):
 ACCENT = "#ff8c1a"
 
 
+# A game's Steam art behind Game detail. It stays still and fades out over
+# the first 1,200 px of scrolling; browsers without scroll-driven animations
+# keep it dimmed. Two images are stacked: some newer games have no library
+# art at the plain address, and then the browser shows the Store's own page
+# background instead. The two gradients darken the bottom and, because text
+# starts there, the left. Charts and tiles get a nearly solid panel, so art
+# in the color of a chart line cannot hide the line.
+GAME_ART_CSS = """
+.stMain { isolation: isolate; scroll-timeline: --game-page block; }
+.stMain::before {
+  content: ""; position: fixed; inset: 0; z-index: -1;
+  pointer-events: none; opacity: .42;
+  background:
+    linear-gradient(rgba(13,13,13,.1), #0d0d0d 95%),
+    linear-gradient(90deg, rgba(13,13,13,.6), transparent 60%),
+    url("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/__APPID__/library_hero.jpg")
+      center top / cover no-repeat,
+    url("https://store.akamai.steamstatic.com/images/storepagebackground/app/__APPID__")
+      center top / cover no-repeat;
+}
+.stApp .stAppHeader { background: transparent; }
+.stMain .stMetric,
+.stMain .stTabs .stVerticalBlock:has(> .stElementContainer) {
+  background: rgba(13,13,13,.92);
+}
+@keyframes game-art-fade { to { opacity: 0; } }
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .stMain::before {
+      animation: game-art-fade linear both;
+      animation-timeline: --game-page;
+      animation-range: 0 1200px;
+    }
+  }
+}
+"""
+
+
+def game_art_css(appid):
+    # int() keeps anything but a game number out of the page's CSS.
+    return GAME_ART_CSS.replace("__APPID__", str(int(appid)))
+
+
 def page_header(title, description):
     st.title(title)
     # A short orange rule under each title, the dashboard's signature.

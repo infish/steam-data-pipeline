@@ -2,6 +2,17 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## Unreleased
+
+### Added
+
+- Game detail shows the game's Steam art, dimmed, behind the page. The art
+  stays still and fades out slowly as you scroll down. Charts, tiles and
+  tables sit on nearly solid dark panels, so lines stay readable over art
+  of the same color. Games without wide library art show Steam's own store
+  page background instead. The images load from Steam's servers in the
+  visitor's browser.
+
 ## v1.6.4 — 2026-12-23
 
 ### Changed

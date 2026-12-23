@@ -29,6 +29,7 @@ from dashboard_style import (
     compact,
     count_ticks,
     frozen_note,
+    game_art_css,
     line,
     page_header,
     rank_axis,
@@ -92,6 +93,8 @@ if appid != wanted:
     # Only on a change: writing the same address again adds a step to the
     # browser's history, and Back would then need two presses.
     st.query_params["appid"] = str(appid)
+
+st.html(f"<style>{game_art_css(appid)}</style>")
 
 # ---- Data ---------------------------------------------------------------
 
