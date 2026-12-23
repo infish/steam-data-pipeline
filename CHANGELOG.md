@@ -21,6 +21,9 @@ This file records user-visible changes to the Steam data pipeline.
 - Game detail says "Free" only for games Steam says are free. A paid game
   without a price, for example one that is not released yet, now shows
   "No price".
+- A broken answer from the Steam Store no longer marks a game as not on the
+  Store. The game keeps its details, the run shows a warning, and the game is
+  asked again on the next run. Only a clear "no" from the Store counts.
 
 ## v1.7.1 — 2026-12-23
 

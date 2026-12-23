@@ -180,10 +180,13 @@ class StoreDetailsTests(unittest.TestCase):
             parse_store_details(1, {"1": {"success": False}}),
             {"appid": 1, "available": False}
         )
-        self.assertEqual(
-            parse_store_details(1, None),
-            {"appid": 1, "available": False}
-        )
+
+    def test_a_malformed_answer_is_an_error_not_unavailable(self):
+        for payload in (None, [], {}, {"1": None}, {"1": {}},
+                        {"1": {"success": True}},
+                        {"1": {"success": True, "data": []}}):
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                parse_store_details(1, payload)
 
 
 class SteamSpyTagTests(unittest.TestCase):

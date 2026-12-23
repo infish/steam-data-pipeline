@@ -332,6 +332,22 @@ class DimensionsIntegrationTests(IntegrationTestCase):
             self.run_row(run_id)["warning_message"]
         )
 
+    def test_a_malformed_store_answer_keeps_the_details(self):
+        self.run_catalog_and_refresh(now_fn=at(1))
+
+        with self.assertLogs(level="WARNING"):
+            run_id = self.run_catalog_and_refresh(
+                {"store_appdetails:570": {}}, now_fn=at(2)
+            )
+
+        (dota,) = self.query("SELECT * FROM game_details WHERE appid = 570")
+        self.assertEqual(dota["store_available"], 1)
+        self.assertEqual(dota["details_fetched_at"], at(1)())
+        self.assertIn(
+            "Store details failed for 1 game(s)",
+            self.run_row(run_id)["warning_message"]
+        )
+
     def test_delisted_game_is_marked_unavailable_and_keeps_details(self):
         self.run_catalog_and_refresh(now_fn=at(1))
 
