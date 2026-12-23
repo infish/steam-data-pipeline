@@ -13,7 +13,9 @@ one style (`src/dashboard_style.py`): a palette checked for colour-vision
 deficiency, where a colour always means the same job or series, blue/red only
 for rise/fall, and status always shown with an icon and a label. The theme
 is black and orange, in `.streamlit/config.toml`; orange leads the chart
-palette.
+palette. Behind every page sits a still backdrop that fades out over the first
+1,200 px of scrolling: deep Steam blue, or the game's own art on Game detail.
+Charts, tiles, cards and alerts keep nearly solid dark panels over it.
 
 Motion comes from one small kit (`src/dashboard_motion.py`), and it always
 means something:

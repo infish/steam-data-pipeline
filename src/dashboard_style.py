@@ -411,37 +411,34 @@ def compact(value):
 ACCENT = "#ff8c1a"
 
 
-# A game's Steam art behind Game detail. It stays still and fades out over
-# the first 1,200 px of scrolling; browsers without scroll-driven animations
-# keep it dimmed. Two images are stacked: some newer games have no library
-# art at the plain address, and then the browser shows the Store's own page
-# background instead. The two gradients darken the bottom and, because text
-# starts there, the left. Charts and tiles get a nearly solid panel, so art
-# in the color of a chart line cannot hide the line.
-GAME_ART_CSS = """
-.stMain { isolation: isolate; scroll-timeline: --game-page block; }
+# What sits behind a page: deep blue, or a game's Steam art on Game detail. It
+# stays still and fades out over the first 1,200 px of scrolling; browsers
+# without scroll-driven animations keep it as it is at the top. Charts, tiles,
+# cards and alerts get a nearly solid panel, so a backdrop in the color of a chart
+# line cannot hide the line.
+BACKDROP_CSS = """
+.stMain { isolation: isolate; scroll-timeline: --page-scroll block; }
 .stMain::before {
   content: ""; position: fixed; inset: 0; z-index: -1;
-  pointer-events: none; opacity: .42;
-  background:
-    linear-gradient(rgba(13,13,13,.1), #0d0d0d 95%),
-    linear-gradient(90deg, rgba(13,13,13,.6), transparent 60%),
-    url("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/__APPID__/library_hero.jpg")
-      center top / cover no-repeat,
-    url("https://store.akamai.steamstatic.com/images/storepagebackground/app/__APPID__")
-      center top / cover no-repeat;
+  pointer-events: none; opacity: __OPACITY__;
+  background: __BACKGROUND__;
 }
 .stApp .stAppHeader { background: transparent; }
 .stMain .stMetric,
+.stMain .m-tile,
+.stMain .stAlert,
+.stMain [class*="st-key-card-"],
 .stMain .stTabs .stVerticalBlock:has(> .stElementContainer) {
   background: rgba(13,13,13,.92);
 }
-@keyframes game-art-fade { to { opacity: 0; } }
+/* An alert's own color is see-through: over blue, amber would turn green. */
+.stMain .stAlert { border-radius: .35rem; }
+@keyframes backdrop-fade { to { opacity: 0; } }
 @supports (animation-timeline: scroll()) {
   @media (prefers-reduced-motion: no-preference) {
     .stMain::before {
-      animation: game-art-fade linear both;
-      animation-timeline: --game-page;
+      animation: backdrop-fade linear both;
+      animation-timeline: --page-scroll;
       animation-range: 0 1200px;
     }
   }
@@ -449,12 +446,48 @@ GAME_ART_CSS = """
 """
 
 
+def backdrop_css(background, opacity):
+    return (BACKDROP_CSS.replace("__BACKGROUND__", background)
+            .replace("__OPACITY__", str(opacity)))
+
+
+# The backdrop of every page except Game detail.
+STEAM_BLUE_CSS = backdrop_css(
+    """
+    radial-gradient(120% 75% at 70% 0, #2a5f8f, #1b3f63 38%, transparent),
+    linear-gradient(#17314d, #10202f 45%, #0d0d0d 95%)""",
+    opacity=0.85,
+) + """
+/* Text outside the panels sits on the blue itself. */
+.stMain p { text-shadow: 0 1px 4px #0d0d0d, 0 0 10px #0d0d0d; }
+.stMain :is(.stButton, .stAlert) p { text-shadow: none; }
+"""
+
+# Two images are stacked: some newer games have no library art at the plain
+# address, and then the browser shows the Store's own page background instead.
+# The two gradients darken the bottom and, because text starts there, the left.
+GAME_ART_LAYERS = """
+    linear-gradient(rgba(13,13,13,.1), #0d0d0d 95%),
+    linear-gradient(90deg, rgba(13,13,13,.6), transparent 60%),
+    url("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/__APPID__/library_hero.jpg")
+      center top / cover no-repeat,
+    url("https://store.akamai.steamstatic.com/images/storepagebackground/app/__APPID__")
+      center top / cover no-repeat"""
+
+
 def game_art_css(appid):
     # int() keeps anything but a game number out of the page's CSS.
-    return GAME_ART_CSS.replace("__APPID__", str(int(appid)))
+    return backdrop_css(
+        GAME_ART_LAYERS.replace("__APPID__", str(int(appid))), opacity=0.42
+    )
 
 
-def page_header(title, description):
+def page_header(title, description, backdrop=STEAM_BLUE_CSS):
+    """A page's title and description, over its backdrop. Game detail passes
+    None and adds its own once the game is known."""
+    if backdrop is not None:
+        st.html(f"<style>{backdrop}</style>")
+
     st.title(title)
     # A short orange rule under each title, the dashboard's signature.
     st.markdown(
@@ -481,7 +514,9 @@ def frozen_note(text):
 
 def card(title, caption=None):
     """A bordered section; use as `with card(...):`."""
-    container = st.container(border=True)
+    # The key becomes a CSS class, which BACKDROP_CSS uses to give the card
+    # its dark panel. So two cards on one page need different titles.
+    container = st.container(border=True, key=f"card-{title}")
     container.markdown(f"**{title}**")
 
     if caption:

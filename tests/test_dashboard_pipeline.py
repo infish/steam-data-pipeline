@@ -7,6 +7,7 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 import dashboard_common
+from dashboard_style import STEAM_BLUE_CSS
 
 NOW = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
 JOBS = ("catalog_daily", "players_hourly", "refresh_hourly", "reviews_daily")
@@ -123,6 +124,15 @@ class PipelineAttentionTests(unittest.TestCase):
             app.run()
 
         return app
+
+    def test_deep_blue_sits_behind_the_page(self):
+        app = self.run_page(checks(FRESH))
+
+        self.assertEqual(
+            [h.proto.body for h in app.get("html")
+             if ".stMain::before" in h.proto.body],
+            [f"<style>{STEAM_BLUE_CSS}</style>"],
+        )
 
     def test_all_healthy_says_nothing_needs_attention(self):
         app = self.run_page(checks(FRESH))

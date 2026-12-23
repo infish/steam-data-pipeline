@@ -7,6 +7,7 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 import dashboard_common
+from dashboard_style import STEAM_BLUE_CSS
 
 NOW = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
 MEASURED = datetime(2026, 12, 19, 16, 37)  # 17:37 in Prague.
@@ -109,6 +110,15 @@ class OverviewTests(unittest.TestCase):
             app.run()
 
         return app
+
+    def test_deep_blue_sits_behind_the_page(self):
+        app = self.run_page(checks(FRESH))
+
+        self.assertEqual(
+            [h.proto.body for h in app.get("html")
+             if ".stMain::before" in h.proto.body],
+            [f"<style>{STEAM_BLUE_CSS}</style>"],
+        )
 
     def test_all_healthy_shows_no_banner(self):
         app = self.run_page(checks(FRESH))

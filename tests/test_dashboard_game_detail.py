@@ -184,6 +184,13 @@ class GameDetailPageTests(unittest.TestCase):
         self.assertEqual(len(self.art_css(app)), 1)
         self.assertIn("/apps/730/", self.art_css(app)[0])
 
+    def test_game_art_is_the_only_backdrop(self):
+        app = self.run_page(fake_read_sql(), appid="10")
+        backdrops = [h.proto.body for h in app.get("html")
+                     if ".stMain::before" in h.proto.body]
+
+        self.assertEqual(backdrops, self.art_css(app))
+
     def test_address_follows_the_chosen_game(self):
         app = self.run_page(fake_read_sql())
         self.assertEqual(app.query_params["appid"], ["10"])
