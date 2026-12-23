@@ -169,6 +169,21 @@ class GameDetailPageTests(unittest.TestCase):
                 app.run()
                 self.assertEqual(app.header[0].value, opened)
 
+    def art_css(self, app):
+        return [h.proto.body for h in app.get("html")
+                if "library_hero" in h.proto.body]
+
+    def test_background_art_follows_the_chosen_game(self):
+        app = self.run_page(fake_read_sql(), appid="10")
+        self.assertEqual(len(self.art_css(app)), 1)
+        self.assertIn("/apps/10/", self.art_css(app)[0])
+
+        with patch.object(dashboard_common, "read_sql", fake_read_sql()):
+            app.selectbox[0].select(730).run()
+
+        self.assertEqual(len(self.art_css(app)), 1)
+        self.assertIn("/apps/730/", self.art_css(app)[0])
+
     def test_address_follows_the_chosen_game(self):
         app = self.run_page(fake_read_sql())
         self.assertEqual(app.query_params["appid"], ["10"])
