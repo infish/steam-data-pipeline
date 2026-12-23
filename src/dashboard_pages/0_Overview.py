@@ -10,6 +10,7 @@ from dashboard_common import (
     cached_read_sql,
     current_check_results,
     current_event,
+    day_text,
     format_number,
     format_prague_time,
     latest_runs,
@@ -231,7 +232,8 @@ with left:
                 x_title="Current players",
             )
             figure.update_xaxes(
-                **count_ticks(current["current_players"].max()),
+                **{**count_ticks(current["current_players"].max()),
+                   "nticks": 4},
                 row=1, col=2,
             )
             open_game(chart_clicked_appid(
@@ -299,7 +301,7 @@ with right:
                         "peak_change_pct_wow")["peak_change_pct_wow"]
                 ],
                 customdata_columns=("change_text", "peak_players"),
-                x_title="Change in daily peak (%)",
+                x_title="Daily peak change",
             )
             figure.update_xaxes(zeroline=True, zerolinecolor=t.axis,
                                 ticksuffix="%", row=1, col=2)
@@ -329,7 +331,8 @@ with right:
                 key="biggest_moves_table",
             ), appids))
             st.caption(
-                f"Daily peak, UTC day {movers['observation_date'].max()} vs "
+                f"Daily peak, UTC day "
+                f"{day_text(movers['observation_date'].max())} vs "
                 "a week earlier. Only games with a prior peak of at least "
                 f"{MOVERS_MIN_PRIOR_PEAK:,} players. {compared:,} games "
                 "compared."

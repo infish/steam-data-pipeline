@@ -146,6 +146,12 @@ def format_number(value):
     return f"{int(value):,}"
 
 
+def day_text(value):
+    """A date as the dashboard writes it: "4 Dec 2026"."""
+    day = pd.Timestamp(value)
+    return f"{day.day} {day:%b %Y}"
+
+
 def format_prague_time(value):
     if value is None or pd.isna(value):
         return "N/A"
@@ -155,7 +161,8 @@ def format_prague_time(value):
     if timestamp.tzinfo is None:
         timestamp = timestamp.tz_localize("UTC")
 
-    return timestamp.tz_convert(PRAGUE).strftime("%Y-%m-%d %H:%M %Z")
+    local = timestamp.tz_convert(PRAGUE)
+    return f"{day_text(local)}, {local:%H:%M %Z}"
 
 
 def to_prague(series):

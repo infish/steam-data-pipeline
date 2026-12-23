@@ -82,8 +82,8 @@ class GameDetailPageTests(unittest.TestCase):
 
         self.assertEqual(len(app.exception), 0)
         self.assertIn(
-            "Players measured 2026-12-19 17:37 CET. "
-            "Reviews from 2026-12-19 06:10 CET.",
+            "Players measured 19 Dec 2026, 17:37 CET. "
+            "Reviews from 19 Dec 2026, 06:10 CET.",
             [c.value for c in app.caption],
         )
 
@@ -91,7 +91,7 @@ class GameDetailPageTests(unittest.TestCase):
         app = self.run_page(fake_read_sql(review_time=None))
 
         self.assertIn(
-            "Players measured 2026-12-19 17:37 CET. Reviews from —.",
+            "Players measured 19 Dec 2026, 17:37 CET. Reviews from —.",
             [c.value for c in app.caption],
         )
 
@@ -102,7 +102,7 @@ class GameDetailPageTests(unittest.TestCase):
                          ["Show exact values"])
         table = app.dataframe[0].value
         self.assertEqual(list(table.columns),
-                         ["UTC day", "Peak", "Average", "7-day average"])
+                         ["UTC day", "Peak", "Average", "7-day avg"])
         # Newest first, and the missing day is a row, not skipped.
         self.assertEqual(len(table), 3)
         self.assertEqual(table["UTC day"].iloc[1], pd.Timestamp("2026-12-02"))

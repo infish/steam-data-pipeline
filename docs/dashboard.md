@@ -46,6 +46,12 @@ means something:
   there at once. Charts are for reading: a tap, drag or scroll shows values
   but never zooms or pans, so a stray tap on a phone cannot trap the reader
   in a zoomed chart.
+- **Charts on a phone:** the server doesn't know the screen's width, so every
+  chart is drawn to fit a phone too: a few short, level date labels
+  ("14 Dec"), "120k" instead of "120,000", names cut to 20 characters, and no
+  dots on lines with more than 31 points, except on a point between two gaps.
+  A tap shows the full date and number. Dates read "14 Dec 2026" everywhere
+  except Explorer, which shows what the database stores.
 - **Sidebar:** each job's dot breathes while it runs, and its badge reads the
   same 3-second check as the dock.
 - **Gauges:** the Store-peak tile fills to the share of its limit used, and

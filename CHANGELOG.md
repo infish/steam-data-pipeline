@@ -21,6 +21,24 @@ This file records user-visible changes to the Steam data pipeline.
   alerts sit on nearly solid dark panels, so their colors read the same as
   before.
 
+### Changed
+
+- Charts are easier to read on a phone. Date labels are short and level
+  ("14 Dec" instead of a slanted "Mon 14 Dec 00:00"), long lines no longer
+  carry a dot on every point, large counts read "120k", and side titles
+  that repeated the card's title are gone. A single measurement between
+  two gaps keeps its dot. Trends "A typical week" uses its full width
+  instead of a color scale; tap a square for the number.
+- Dates are written one way everywhere: "14 Dec 2026" in texts and tables,
+  with the weekday when you tap a chart. The Explorer page still shows
+  dates as the database stores them.
+
+### Fixed
+
+- Long game names on Trends no longer run off the left edge of a phone, and
+  names on Overview no longer shrink until they are hard to read. They are
+  shortened with "…"; tap a bar for the full name on Trends.
+
 ## v1.6.5 — 2026-12-23
 
 ### Added
