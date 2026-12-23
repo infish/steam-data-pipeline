@@ -4,6 +4,15 @@ This file records user-visible changes to the Steam data pipeline.
 
 ## Unreleased
 
+### Changed
+
+- Game detail opened from the menu now shows a random game with player
+  data: counted on at least 7 of the last 14 days, and still counted today
+  or yesterday. Before, it always opened the first name in the alphabet,
+  often a game with no player chart. A game clicked on Overview or opened
+  from a link still opens as chosen, and the dropdown still lists every
+  game.
+
 ### Fixed
 
 - Hover labels on charts with a plus or minus sign now round to one
