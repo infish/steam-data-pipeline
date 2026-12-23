@@ -5,9 +5,11 @@ from pathlib import Path
 
 from parsing.reviews import (
     SHARE_TOLERANCE_POINTS,
+    news_excerpt,
     parse_histogram,
     parse_news,
     reconcile,
+    review_summary_excerpt,
 )
 
 
@@ -114,6 +116,56 @@ class NewsTests(unittest.TestCase):
     def test_missing_appnews_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "appnews"):
             parse_news({})
+
+
+class ExcerptTests(unittest.TestCase):
+    def test_review_excerpt_keeps_only_the_summary(self):
+        text = json.dumps({"response": {
+            "query_summary": {"total_reviews": 3},
+            "reviews": [{"author": {"steamid": "1"}, "review": "text"}],
+            "cursor": "abc", "total_matching": 3}})
+        self.assertEqual(json.loads(review_summary_excerpt(text)),
+                         {"response": {"query_summary": {"total_reviews": 3}}})
+
+    def test_review_excerpt_keeps_an_old_answer_readable(self):
+        text = json.dumps({"success": 1, "query_summary": {"total_reviews": 3},
+                           "reviews": [{"review": "text"}]})
+        self.assertEqual(json.loads(review_summary_excerpt(text)),
+                         {"success": 1, "query_summary": {"total_reviews": 3}})
+
+    def test_review_excerpt_of_an_empty_answer(self):
+        self.assertEqual(json.loads(review_summary_excerpt('{"response": {}}')),
+                         {"response": {}})
+
+    def test_review_excerpt_keeps_an_error_answer(self):
+        text = '{"error": "busy"}'
+        self.assertEqual(review_summary_excerpt(text), text)
+
+    def test_excerpts_leave_other_bodies_alone(self):
+        for excerpt in (review_summary_excerpt, news_excerpt):
+            for text in ("<html>busy</html>", "null", "[]"):
+                with self.subTest(excerpt=excerpt.__name__, text=text):
+                    self.assertEqual(excerpt(text), text)
+
+    def test_news_excerpt_drops_text_and_author(self):
+        text = json.dumps({"appnews": {"appid": 620, "count": 9, "newsitems": [
+            {"gid": "1", "title": "T", "author": "A", "contents": "C"}]}})
+        self.assertEqual(json.loads(news_excerpt(text)),
+                         {"appnews": {"appid": 620, "count": 9, "newsitems": [
+                             {"gid": "1", "title": "T"}]}})
+
+    def test_news_excerpt_survives_an_odd_shape(self):
+        for payload in ({}, {"appnews": None}, {"appnews": {}},
+                        {"appnews": {"newsitems": None}},
+                        {"appnews": {"newsitems": ["x"]}}):
+            with self.subTest(payload=payload):
+                self.assertEqual(json.loads(news_excerpt(json.dumps(payload))),
+                                 payload)
+
+    def test_excerpts_can_be_encoded_with_half_an_emoji(self):
+        # Steam cuts texts mid-character; the escaped half must stay escaped.
+        text = r'{"appnews": {"newsitems": [{"title": "Hi \ud83d"}]}}'
+        self.assertIn(rb"\ud83d", news_excerpt(text).encode())
 
 
 if __name__ == "__main__":

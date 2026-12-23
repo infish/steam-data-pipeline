@@ -48,11 +48,13 @@ flowchart LR
     quality --> dashboard
 ```
 
-Every response is stored in the raw layer before parsing. The jobs parse the
-stored copy into normalized tables, SQL transforms rebuild the marts after
-every job, and data-quality checks run on the result. It all runs as one
-Docker Compose app: MySQL, Flyway migrations, the scheduler and the
-dashboard.
+Every response is stored in the raw layer before parsing. Three sources are
+trimmed first: review answers keep only the totals, news answers lose the
+article text and author, and Steam's front page keeps only the part with the
+event. The jobs parse the stored copy into normalized tables, SQL transforms
+rebuild the marts after every job, and data-quality checks run on the result.
+It all runs as one Docker Compose app: MySQL, Flyway migrations, the scheduler
+and the dashboard.
 
 | Job | When | What it does |
 | --- | --- | --- |

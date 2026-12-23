@@ -22,6 +22,8 @@ from api.steam_api import (
     STEAM_TOP_PLAYERS_URL,
     create_session,
     fetch_json,
+    fetch_news,
+    fetch_review_summary,
     get_most_played,
     get_player_measurements,
     get_review_summaries,
@@ -598,6 +600,40 @@ class ReviewSummaryTests(unittest.TestCase):
         self.assertEqual(result, [])
         self.assertIn("review lookup failed for app 730", warnings[0])
         self.assertIn("502", warnings[0])
+
+    def test_a_stored_review_answer_has_no_review(self):
+        store = MemoryRawStore()
+        body = json.loads(reviews(90, 10).content)
+        body["response"]["reviews"] = [{
+            "author": {"steamid": "76561190000000000"},
+            "review": "Great game",
+        }]
+
+        summary = fetch_review_summary(session_with(response(body)), store, 730)
+
+        self.assertEqual(
+            (summary["positive_reviews"], summary["negative_reviews"],
+             summary["total_reviews"]),
+            (90, 10, 100)
+        )
+        self.assertNotIn(b"76561190000000000", store.rows[0]["body"])
+        self.assertNotIn(b"Great game", store.rows[0]["body"])
+
+
+class NewsTests(unittest.TestCase):
+    def test_a_stored_news_answer_has_no_article_text(self):
+        store = MemoryRawStore()
+        answer = response({"appnews": {"appid": 620, "newsitems": [{
+            "gid": "1", "title": "Update", "author": "Someone",
+            "contents": "The whole article",
+        }]}})
+
+        news = fetch_news(session_with(answer), store, 620)
+
+        self.assertEqual(news["appnews"]["newsitems"],
+                         [{"gid": "1", "title": "Update"}])
+        self.assertNotIn(b"The whole article", store.rows[0]["body"])
+        self.assertNotIn(b"Someone", store.rows[0]["body"])
 
 
 class MostPlayedTests(unittest.TestCase):

@@ -8,6 +8,14 @@ This file records user-visible changes to the Steam data pipeline.
 
 - The sidebar links to the source code on GitHub, under the title.
 
+### Changed
+
+- The raw copies of Steam's answers no longer hold personal content. A review
+  answer is saved with its totals only, without the one review and Steam ID
+  that Steam adds, and a news answer is saved without the article text and
+  author. Titles, dates and links stay. Copies saved before this version are
+  deleted by the normal cleanup, within about 30 days.
+
 ## v1.7.1 — 2026-12-23
 
 ### Added
