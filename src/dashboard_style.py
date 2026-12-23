@@ -7,6 +7,7 @@ and the blue/red pair). Colors follow meaning: a job, a series role, or a
 direction. They never encode rank, and status colors are reserved for state.
 """
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -14,6 +15,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
+
+from parsing.front_page import is_steam_image
 
 
 FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
@@ -411,7 +414,8 @@ def compact(value):
 ACCENT = "#ff8c1a"
 
 
-# What sits behind a page: deep blue, or a game's Steam art on Game detail. It
+# What sits behind a page: deep blue, the current Steam event's art, or a
+# game's Steam art on Game detail. It
 # stays still and fades out over the first 1,200 px of scrolling; browsers
 # without scroll-driven animations keep it as it is at the top. Charts, tiles,
 # cards and alerts get a nearly solid panel, so a backdrop in the color of a chart
@@ -429,7 +433,7 @@ BACKDROP_CSS = """
 .stMain .stAlert,
 .stMain [class*="st-key-card-"],
 .stMain .stTabs .stVerticalBlock:has(> .stElementContainer) {
-  background: rgba(13,13,13,.92);
+  background: rgba(13,13,13,__PANEL__);
 }
 /* An alert's own color is see-through: over blue, amber would turn green. */
 .stMain .stAlert { border-radius: .35rem; }
@@ -446,21 +450,54 @@ BACKDROP_CSS = """
 """
 
 
-def backdrop_css(background, opacity):
+def backdrop_css(background, opacity, panel=".92"):
     return (BACKDROP_CSS.replace("__BACKGROUND__", background)
-            .replace("__OPACITY__", str(opacity)))
+            .replace("__OPACITY__", str(opacity))
+            .replace("__PANEL__", panel))
 
 
-# The backdrop of every page except Game detail.
+# Text outside the panels sits on the backdrop itself.
+TEXT_SHADOW_CSS = """
+.stMain p { text-shadow: 0 1px 4px #0d0d0d, 0 0 10px #0d0d0d; }
+.stMain :is(.stButton, .stAlert) p { text-shadow: none; }
+"""
+
+# The backdrop of every page except Game detail while no Steam event runs.
 STEAM_BLUE_CSS = backdrop_css(
     """
     radial-gradient(120% 75% at 70% 0, #2a5f8f, #1b3f63 38%, transparent),
     linear-gradient(#17314d, #10202f 45%, #0d0d0d 95%)""",
     opacity=0.85,
-) + """
-/* Text outside the panels sits on the blue itself. */
-.stMain p { text-shadow: 0 1px 4px #0d0d0d, 0 0 10px #0d0d0d; }
-.stMain :is(.stButton, .stAlert) p { text-shadow: none; }
+) + TEXT_SHADOW_CSS
+
+# Steam's event art is wide, with its lettering in the middle: it sits to the
+# right, dark where the page's title is, and ends in black below the header.
+EVENT_LAYERS = """
+    linear-gradient(90deg, #16202a 12%, rgba(22,32,42,.75) 45%, rgba(22,32,42,.1) 75%),
+    linear-gradient(transparent 20%, #0d0d0d 600px),
+    url("__ART__") right -40px top / max(88%, 1100px) auto no-repeat,
+    linear-gradient(#1f2a35, #0d0d0d 90%)"""
+# The description under a page's title is dimmed; over bright art it is not.
+EVENT_TEXT_CSS = """
+.stMain .page-description { opacity: 1 !important; }
+"""
+# Only the art's colors, so no lettering sits behind a page's own text. The
+# backdrop reaches past the window, or the blur would fade at its edges.
+BLUR_CSS = """
+.stMain::before { filter: blur(45px) saturate(1.2); inset: -60px; }
+"""
+# On phones the lettering does not fit, so every page gets blurred art, from
+# Steam's smaller picture for phones.
+EVENT_PHONE_CSS = """
+@media (max-width: 700px) {
+  .stMain::before {
+    filter: blur(24px); inset: -40px;
+    background:
+      linear-gradient(rgba(13,13,13,.35), #0d0d0d 600px),
+      url("__ART__") center top / auto 420px no-repeat,
+      linear-gradient(#1f2a35, #0d0d0d 90%);
+  }
+}
 """
 
 # Two images are stacked: some newer games have no library art at the plain
@@ -482,6 +519,34 @@ def game_art_css(appid):
     )
 
 
+def event_css(event, sharp=False):
+    """The backdrop for the current Steam event (dashboard_common.
+    current_event), or deep blue for None: its art as it is with sharp
+    (Overview), only its colors without."""
+    if event is None or not is_steam_image(event["art_url"]):
+        return STEAM_BLUE_CSS
+
+    phone_art = event["art_mobile_url"]
+
+    if not is_steam_image(phone_art):
+        phone_art = event["art_url"]
+
+    return (
+        backdrop_css(EVENT_LAYERS.replace("__ART__", event["art_url"]),
+                     opacity=0.7, panel=".97")
+        + EVENT_TEXT_CSS
+        + TEXT_SHADOW_CSS
+        + ("" if sharp else BLUR_CSS)
+        + EVENT_PHONE_CSS.replace("__ART__", phone_art)
+    )
+
+
+def event_badge(event):
+    # The name comes from Steam's page: escaped, it cannot act as Markdown.
+    name = re.sub(r"([!-/:-@\[-`{-~])", r"\\\1", event["name"])
+    return f":blue-badge[:material/celebration: {name} is on]"
+
+
 def page_header(title, description, backdrop=STEAM_BLUE_CSS):
     """A page's title and description, over its backdrop. Game detail passes
     None and adds its own once the game is known."""
@@ -496,7 +561,8 @@ def page_header(title, description, backdrop=STEAM_BLUE_CSS):
         unsafe_allow_html=True,
     )
     st.markdown(
-        f"<p style='font-size:1.05rem;margin-top:-0.6rem;opacity:0.75'>"
+        "<p class='page-description' "
+        f"style='font-size:1.05rem;margin-top:-0.6rem;opacity:0.75'>"
         f"{description}</p>",
         unsafe_allow_html=True,
     )

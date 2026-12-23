@@ -14,6 +14,7 @@ from dashboard_common import (
     cache_note,
     cached_read_sql,
     current_check_results,
+    current_event,
     latest_runs,
     show_run_warnings,
     to_prague,
@@ -33,6 +34,7 @@ from dashboard_style import (
     is_late,
     job_color,
     line,
+    event_css,
     page_header,
     show,
     status_label,
@@ -45,7 +47,8 @@ from quality.checks import SOURCE_JOBS
 page_header(
     "Pipeline",
     "Is the pipeline running, is every source fresh, and do the data checks "
-    "pass?"
+    "pass?",
+    backdrop=event_css(current_event()),
 )
 
 runs_now = latest_runs()

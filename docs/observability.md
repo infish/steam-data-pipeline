@@ -47,7 +47,9 @@ fetched successfully is a `warn` (normal right after a fresh install).
 
 `valve_current_players` and `steamspy_appdetails` are fetched only when
 needed (tracked games outside the top 100, backfills, tag refreshes), so
-their freshness is not checked.
+their freshness is not checked. Nor is that of `steam_front_page`: it only
+chooses the art behind the dashboard, and a page that cannot be read is a
+warning on the `players_hourly` run.
 
 ## Volume
 
@@ -152,6 +154,7 @@ for every `CREATE TABLE` in migrations V5 and later.
 | --- | --- | --- | --- |
 | `consistent_daily_rollup`: min ≤ average ≤ peak, at least one observation | `player_daily` | fail | `players_hourly` |
 | `recent_leaderboard_day`: newest leaderboard day at most 2 days old | `most_played_daily` | warn | `players_hourly` |
+| `one_running_event`: at most one event without an end | `store_events` | fail | `players_hourly` |
 | `catalog_games_have_developers` / `_publishers` | `game_developers`, `game_publishers` | fail | `catalog_daily` |
 | `named_companies`, `described_genres`, `described_categories`, `named_languages`, `named_tags` | lookup tables | fail | `refresh_hourly` |
 | `available_details_have_type` | `game_details` | fail | `refresh_hourly` |
@@ -174,7 +177,7 @@ the job's own steps, for example:
 | Job | Steps |
 | --- | --- |
 | `catalog_daily` | `fetch_catalog`, `backfill_tracked`, `validate`, `load_games`, `load_snapshots`, `load_company_links`, `store_details_and_tags`, `prices`, `raw_retention` |
-| `players_hourly` | `fetch_players`, `load_observations`, `daily_rollup`, `most_played`, `hourly_retention` |
+| `players_hourly` | `fetch_players`, `load_observations`, `daily_rollup`, `most_played`, `store_event`, `hourly_retention` |
 | `reviews_daily` | `fetch_summaries`, `load_summaries`, `histograms`, `news` |
 
 Inside `marts` is one step per mart file plus `mart_tests`; inside `checks`

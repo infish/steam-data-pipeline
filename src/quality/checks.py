@@ -29,7 +29,8 @@ from jobs.timing import no_step
 # Expected interval between successful fetches, in hours. Freshness fails at
 # 1.5 times the interval. Sources fetched only on demand are not listed:
 # valve_current_players (tracked games outside the top 100) and
-# steamspy_appdetails (backfill and tag refreshes).
+# steamspy_appdetails (backfill and tag refreshes). Nor is steam_front_page:
+# it only decorates the dashboard, and a failed read is a run warning.
 EXPECTED_INTERVAL_HOURS = {
     "valve_top_concurrent": 1,
     "valve_most_played": 1,
@@ -62,6 +63,7 @@ SOURCE_JOBS = {
     "valve_top_concurrent": "players_hourly",
     "valve_most_played": "players_hourly",
     "valve_current_players": "players_hourly",
+    "steam_front_page": "players_hourly",
     "steam_review_summary": "refresh_hourly",
     "steam_review_histogram": "reviews_daily",
     "steam_news": "reviews_daily",
@@ -201,6 +203,11 @@ INVARIANTS = [
         """SELECT IF(MAX(rollup_date) IS NULL, 0,
                      DATEDIFF(%(now)s, MAX(rollup_date)) > 2)
            FROM most_played_daily""",
+    ),
+    (
+        "one_running_event", "store_events", "fail", "players_hourly",
+        """SELECT GREATEST(COUNT(*) - 1, 0) FROM store_events
+           WHERE ended_at IS NULL""",
     ),
     (
         "catalog_games_have_developers", "game_developers", "fail",

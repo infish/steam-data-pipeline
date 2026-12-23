@@ -383,6 +383,7 @@ SOURCE_LABELS = {
     "steam_review_summary": "Review summaries",
     "steam_review_histogram": "Review histograms",
     "steam_news": "Game updates",
+    "steam_front_page": "Steam events",
 }
 
 

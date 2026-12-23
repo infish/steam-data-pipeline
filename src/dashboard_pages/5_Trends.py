@@ -5,7 +5,12 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from dashboard_common import cache_note, cached_read_sql, to_prague
+from dashboard_common import (
+    cache_note,
+    cached_read_sql,
+    current_event,
+    to_prague,
+)
 from dashboard_data import (
     WEEKDAYS,
     exact_values,
@@ -19,6 +24,7 @@ from dashboard_style import (
     compact,
     diverging_hbar,
     line,
+    event_css,
     page_header,
     show,
     show_exact_values,
@@ -31,7 +37,8 @@ page_header(
     "Trends",
     "When Steam is busiest, which games climb the charts, how many are on "
     "sale, whose reviews are turning, and what updates did to player "
-    "numbers."
+    "numbers.",
+    backdrop=event_css(current_event()),
 )
 
 # One hue from the dark surface to bright orange: more players, brighter.

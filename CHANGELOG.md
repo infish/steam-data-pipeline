@@ -6,6 +6,15 @@ This file records user-visible changes to the Steam data pipeline.
 
 ### Added
 
+- While a Steam event such as the Winter Sale runs, the dashboard wears it.
+  Overview shows Steam's own art behind the header and a "Steam Winter Sale
+  is on" label; the other pages get the art's colors, blurred, and phones get
+  blurred art everywhere. Without an event the pages are deep blue, and Game
+  detail keeps the game's own art. `players_hourly` checks Steam's front page
+  once an hour (one more Store request) and keeps each event in the new table
+  `store_events`, so an event appears and disappears within about an hour.
+  Checked with the Winter Sale only: a smaller event that Steam presents
+  differently leaves the pages blue.
 - Every page except Game detail has a deep Steam-blue backdrop that fades
   into black. Like the art on Game detail, which stays as it was, it keeps
   still and fades out slowly as you scroll down. Charts, tiles, cards and

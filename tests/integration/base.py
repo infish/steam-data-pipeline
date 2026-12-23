@@ -49,6 +49,7 @@ PIPELINE_TABLES = [
     "raw_api_responses",
     "data_quality_results",
     "run_steps",
+    "store_events",
     "pipeline_runs",
 ]
 

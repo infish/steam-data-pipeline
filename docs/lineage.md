@@ -17,6 +17,7 @@ flowchart LR
     player_obs["player_observations"]
     player_daily["player_daily"]
     most_played["most_played_daily"]
+    store_events["store_events"]
     review_obs["review_observations"]
     rollups["review_rollups"]
     events["game_events"]
@@ -27,6 +28,7 @@ flowchart LR
     raw -->|catalog_daily| price_history
     raw -->|players_hourly| player_obs
     raw -->|players_hourly| most_played
+    raw -->|players_hourly| store_events
     raw -->|players_hourly: chart games| games
     raw -->|reviews_daily, refresh_hourly| review_obs
     raw -->|reviews_daily| rollups
@@ -91,6 +93,7 @@ flowchart LR
 | `game_price_history` | Store price batches | `catalog_daily` | Store price batch |
 | `player_observations`, `player_daily` | top-100 chart and direct lookups | `players_hourly` | Valve top-100 chart, Valve current players |
 | `most_played_daily` | daily-peak leaderboard | `players_hourly` | Valve most played |
+| `store_events` | the Store's front page | `players_hourly` | Steam front page |
 | `review_observations` | review summaries: tracked games daily (`reviews_daily`), every other catalog game every `REVIEWS_REFRESH_DAYS` (`refresh_hourly`) | `reviews_daily`, `refresh_hourly` | Steam review summary |
 | `review_reconciliation` | review summaries and histograms of the tracked games | `reviews_daily` | Steam review summary, Steam review histogram |
 | `review_rollups` | review histograms | `reviews_daily`, `backfill` | Steam review histogram |

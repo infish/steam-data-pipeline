@@ -11,6 +11,7 @@ from urllib3.util.retry import Retry
 from api.pacing import Pacer
 from config import get_steamspy_config, get_tracked_appids
 from ingest.raw_store import RETRIED_PREFIX, MemoryRawStore
+from parsing.front_page import front_page_excerpt, parse_front_page
 
 
 STEAMSPY_URL = "https://steamspy.com/api.php"
@@ -39,6 +40,8 @@ STEAM_MOST_PLAYED_URL = (
     "https://api.steampowered.com/"
     "ISteamChartsService/GetMostPlayedGames/v1/"
 )
+# The Store's front page (HTML, about 1.3 MB) shows the running Steam event.
+STEAM_FRONT_PAGE_URL = "https://store.steampowered.com/"
 
 # Source names recorded in raw_api_responses.source (see docs/sources.md).
 SOURCE_STEAMSPY_ALL = "steamspy_all"
@@ -51,6 +54,7 @@ SOURCE_STORE_APPDETAILS = "store_appdetails"
 SOURCE_STORE_PRICES = "store_prices"
 SOURCE_REVIEW_HISTOGRAM = "steam_review_histogram"
 SOURCE_NEWS = "steam_news"
+SOURCE_FRONT_PAGE = "steam_front_page"
 
 # Batching works with filters=price_overview (docs/sources.md). Tested live
 # on 2026-10-20: 500 app IDs per request worked; 1,000 failed with HTTP 414
@@ -180,11 +184,17 @@ def create_session():
 
 
 def fetch_json(session, store, source, url, params=None):
-    """GET a JSON endpoint through the raw landing layer.
+    """GET a JSON endpoint through the raw landing layer (fetch_body)."""
+    return json.loads(fetch_body(session, store, source, url, params))
 
-    The response is recorded before anything parses it, and the parsed
-    value comes from the stored payload, not from the live response, so a
-    later reprocess reads exactly what this run read.
+
+def fetch_body(session, store, source, url, params=None, excerpt=None):
+    """GET an endpoint through the raw landing layer; returns the body.
+
+    The response is recorded before anything parses it, and the returned
+    body comes from the stored payload, not from the live response, so a
+    later reprocess reads exactly what this run read. excerpt(text) picks
+    the part of a large page worth storing.
     """
     try:
         response = session.get(url, params=params, timeout=REQUEST_TIMEOUT)
@@ -207,7 +217,7 @@ def fetch_json(session, store, source, url, params=None):
         store.record(source, url, params, error=attempt)
 
     if response.history:
-        # A JSON API that redirects has moved or been switched off (the
+        # An address that redirects has moved or been switched off (the
         # Store's appreviews went to the home page on 2026-10-22). Record a
         # failed request, so freshness checks see the source go stale,
         # instead of storing the page it redirected to as a success.
@@ -218,9 +228,14 @@ def fetch_json(session, store, source, url, params=None):
         store.record(source, url, params, error=error)
         raise requests.HTTPError(error, response=response)
 
+    if excerpt is not None:
+        response._content = excerpt(
+            response.content.decode("utf-8", "replace")
+        ).encode()
+
     response_id = store.record(source, url, params, response=response)
     response.raise_for_status()
-    return json.loads(store.read_payload(response_id))
+    return store.read_payload(response_id)
 
 
 def retried_attempts(response):
@@ -703,3 +718,17 @@ def get_most_played(session, store=None):
     ]
     day = datetime.fromtimestamp(rollup_date, timezone.utc).date()
     return day, rows
+
+
+def get_store_event(session, store=None):
+    """The Steam event on the Store's front page, or None when there is none
+    (parsing/front_page.py). Raises when the page cannot be read."""
+    body = fetch_body(
+        session,
+        store or MemoryRawStore(),
+        SOURCE_FRONT_PAGE,
+        STEAM_FRONT_PAGE_URL,
+        {"l": "english"},
+        excerpt=front_page_excerpt
+    )
+    return parse_front_page(body.decode())

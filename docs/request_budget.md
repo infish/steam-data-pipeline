@@ -11,6 +11,7 @@ the number of app IDs in `STEAM_TRACKED_APPIDS` (default 3).
 | `players_hourly` | 24 | Valve top concurrent players | 1 | 24 |
 | | | Valve current players | tracked apps outside the top 100 (≤ 3) | ≤ 72 |
 | | | Valve most played (daily peak) | 1 | 24 |
+| | | Steam front page (HTML, about 1.3 MB before compression) | 1 | 24 |
 | `catalog_daily` | 1 | SteamSpy `request=all` | `STEAMSPY_PAGES` (5) every `STEAMSPY_PAGE_INTERVAL_DAYS` (7) | ≈ 0.7 |
 | | | SteamSpy `request=appdetails` | tracked apps off the catalog pages (≤ 3), on page days | ≤ 3 |
 | | | Steam Store price batch | catalog games ÷ 200 (≈ 26 at 5,000 games) | ≈ 26 |
@@ -29,7 +30,7 @@ the number of app IDs in `STEAM_TRACKED_APPIDS` (default 3).
 | Valve Web API (top concurrent, current players, most played, news) | ≤ 123 | ≤ 5 per hourly run | keep modest; no published keyless limit | n/a |
 | SteamSpy `request=all` | 5 per week (6 when a page needs its second try) | 1 per 60 s (paced) | 1 per 60 s | ample |
 | SteamSpy other requests | ≈ 210 on average | at most 1 per 1.1 s (paced) | 1 per s | the interval is 10% above the limit |
-| Steam Store (`api/appdetails`, price batches, `appreviewhistogram`) | ≈ 770 at 5,000 games | at most 1 per 2.1 s (paced) | 150 per 5 min | every run stays under 143 per 5 minutes by its pacing, and the scheduler runs one job at a time |
+| Steam Store (`api/appdetails`, price batches, `appreviewhistogram`, front page) | ≈ 794 at 5,000 games | at most 1 per 2.1 s (paced) | 150 per 5 min | every run stays under 143 per 5 minutes by its pacing, and the scheduler runs one job at a time |
 | Web API `GetAppReviews` (review summaries) | ≤ 5,040 at 5,000 games | at most 1 per 1.2 s (paced) | 250 per 5 min | tested without refusal at 300 per 5 minutes (sources.md, rate limits) |
 
 The dashboard's Request budget tab judges each API over its own period:
@@ -105,7 +106,7 @@ the jobs after it (the scheduler runs one job at a time):
   `REFRESH_MAX_REQUESTS` ceiling; that setting is now an optional per-API
   cap).
 - At 5,000 games the Store total is at most about 5,810 requests a day:
-  about 770 at 2.1 s (details, prices, histograms) and at most 5,040 review
+  about 794 at 2.1 s (details, prices, histograms, front page) and at most 5,040 review
   summaries at 1.2 s. That is 2% and 7% of what each pacer would allow in a
   day (about 41,000 and 72,000).
 - The most-played leaderboard changes once a day but is fetched every hour,

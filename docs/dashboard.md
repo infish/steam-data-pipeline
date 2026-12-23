@@ -14,8 +14,16 @@ deficiency, where a colour always means the same job or series, blue/red only
 for rise/fall, and status always shown with an icon and a label. The theme
 is black and orange, in `.streamlit/config.toml`; orange leads the chart
 palette. Behind every page sits a still backdrop that fades out over the first
-1,200 px of scrolling: deep Steam blue, or the game's own art on Game detail.
-Charts, tiles, cards and alerts keep nearly solid dark panels over it.
+1,200 px of scrolling. While a Steam event runs (the Winter Sale, for example),
+Overview shows Steam's art for it and names it under the title, and the other
+pages get only the art's colors, blurred. On phones the art is blurred on
+every page. Without an event the backdrop is deep Steam blue. Game detail
+always shows the game's own art. The event comes from an hourly check of
+Steam's front page (`store_events`); if that check fails, the last event stays
+for up to 24 hours. The visitor's browser loads the picture from Steam (1.4 MB
+for the Winter Sale, 0.25 MB on phones).
+Charts, tiles, cards and alerts keep nearly solid dark panels over the
+backdrop.
 
 Motion comes from one small kit (`src/dashboard_motion.py`), and it always
 means something:

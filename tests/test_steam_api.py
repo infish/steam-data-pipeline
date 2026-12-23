@@ -25,11 +25,12 @@ from api.steam_api import (
     get_most_played,
     get_player_measurements,
     get_review_summaries,
+    get_store_event,
     get_top_games,
     get_tracked_app_details,
 )
 from ingest.raw_store import MemoryRawStore
-from ingest.replay import make_response
+from ingest.replay import FIXTURE_DIR, FixtureSession, make_response
 
 
 def response(payload, status=200):
@@ -635,6 +636,35 @@ class MostPlayedTests(unittest.TestCase):
     def test_incomplete_leaderboard_raises(self):
         with self.assertRaisesRegex(ValueError, "incomplete"):
             get_most_played(session_with(response({"response": {}})))
+
+
+class StoreEventTests(unittest.TestCase):
+    def test_reads_the_event_and_stores_only_an_excerpt(self):
+        store = MemoryRawStore()
+
+        event = get_store_event(FixtureSession(), store)
+
+        self.assertEqual(event["name"], "Steam Winter Sale")
+        (row,) = store.rows
+        self.assertEqual(row["source"], "steam_front_page")
+        self.assertNotIn(b"removed from this copy", row["body"])
+
+    def test_no_event(self):
+        page = (FIXTURE_DIR / "front_page" / "no_event.html").read_bytes()
+
+        self.assertIsNone(get_store_event(
+            FixtureSession({"steam_front_page": page})
+        ))
+
+    def test_an_error_answer_raises_and_is_recorded(self):
+        store = MemoryRawStore()
+
+        with self.assertRaises(requests.HTTPError):
+            get_store_event(
+                FixtureSession({"steam_front_page": (503, b"Busy")}), store
+            )
+
+        self.assertEqual(store.rows[0]["http_status"], 503)
 
 
 if __name__ == "__main__":

@@ -51,6 +51,7 @@ class FixtureSessionTests(unittest.TestCase):
              {"appid": 620}, "valve_current_players:620"),
             (f"{api}/ISteamNews/GetNewsForApp/v2/", {"appid": 620},
              "steam_news:620"),
+            (f"{store}/", {"l": "english"}, "steam_front_page"),
         ]
 
         for url, params, route in cases:

@@ -237,6 +237,9 @@ class SyntheticSession(FixtureSession):
             ],
         }}
 
+    def _steam_front_page(self, key):
+        return b'<div class="home_page_body_ctn"></div>'  # No event.
+
     def _valve_current_players(self, key):
         return {"response": {
             "player_count": rng_for(int(key), "players").randint(0, 9999),

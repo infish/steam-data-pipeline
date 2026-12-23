@@ -67,7 +67,15 @@ def route_for(url, params):
     if "GetNewsForApp" in path:
         return f"steam_news:{params.get('appid')}"
 
+    if "store.steampowered.com" in url and path == "/":
+        return "steam_front_page"
+
     return f"unknown:{path}"
+
+
+def as_body(payload):
+    return (payload if isinstance(payload, bytes)
+            else json.dumps(payload).encode())
 
 
 class InTurn:
@@ -84,7 +92,8 @@ class InTurn:
 class FixtureSession:
     """A requests-like session answering from recorded fixtures.
 
-    overrides maps a route (see route_for) to a payload (dict or list), an
+    overrides maps a route (see route_for) to a payload (dict or list, or
+    bytes for a body that is not JSON), an
     (http_status, payload) tuple, an exception instance to raise, or
     InTurn(...) of those.
     """
@@ -99,6 +108,7 @@ class FixtureSession:
         "valve_most_played": "most_played/all.json",
         "valve_current_players": "current_players/{key}.json",
         "steam_news": "news/{key}.json",
+        "steam_front_page": "front_page/winter_sale.html",
     }
 
     def __init__(self, overrides=None, fixture_dir=FIXTURE_DIR):
@@ -122,14 +132,14 @@ class FixtureSession:
             status, payload = (
                 answer if isinstance(answer, tuple) else (200, answer)
             )
-            return make_response(url, status, json.dumps(payload).encode())
+            return make_response(url, status, as_body(payload))
 
         payload = self._fixture(route)
 
         if payload is None:
             return make_response(url, 404, b"null")
 
-        return make_response(url, 200, json.dumps(payload).encode())
+        return make_response(url, 200, as_body(payload))
 
     def _fixture(self, route):
         name, _, key = route.partition(":")
@@ -146,6 +156,9 @@ class FixtureSession:
 
         if not path.exists():
             return None
+
+        if path.suffix == ".html":
+            return path.read_bytes()
 
         return json.loads(path.read_text())
 
