@@ -14,6 +14,7 @@ from dashboard_common import (
     cache_note,
     cached_read_sql,
     current_check_results,
+    day_text,
     latest_runs,
     show_run_warnings,
     to_prague,
@@ -29,7 +30,10 @@ from dashboard_data import (
 from dashboard_motion import gauge_tile, liquid_gauge
 from dashboard_style import (
     JOB_SYMBOLS,
+    TIME_COLUMN,
     card,
+    date_axis,
+    dots,
     is_late,
     job_color,
     line,
@@ -207,14 +211,14 @@ with runs_tab:
                     customdata=group[["run_id", "status"]],
                     hovertemplate=(
                         "run %{customdata[0]} · %{customdata[1]}"
-                        "<br>%{x|%Y-%m-%d %H:%M} · %{y:.1f} s"
+                        "<br>%{x|%a %-d %b %Y, %H:%M} · %{y:.1f} s"
                         f"<extra>{job_name}</extra>"
                     ),
                 ))
 
-            style(figure, height=320, y_title="Duration (s)")
-            figure.update_xaxes(tickformat="%b %-d<br>%H:%M",
-                                hoverformat="%Y-%m-%d %H:%M")
+            style(figure, height=320)
+            date_axis(figure, "time")
+            figure.update_yaxes(ticksuffix=" s")
             show(figure)
 
         with card("Run list"):
@@ -240,7 +244,7 @@ with runs_tab:
                     "job_name": "Job",
                     "status": "Status",
                     "started": st.column_config.DatetimeColumn(
-                        "Started", format="YYYY-MM-DD HH:mm"),
+                        "Started", format=TIME_COLUMN),
                     "duration_seconds": st.column_config.NumberColumn(
                         "Seconds", format="%.1f"),
                     "rows_loaded": "Rows",
@@ -333,7 +337,7 @@ with steps_tab:
 
         with card(
             f"Where the time went: run {run_id}, "
-            f"{started:%Y-%m-%d %H:%M}",
+            f"{day_text(started)}, {started:%H:%M}",
             "The job's steps in the order they ran, then finishing, marts "
             "and checks. Blue is time spent waiting between API requests "
             "on purpose; orange is everything else."
@@ -407,8 +411,9 @@ with steps_tab:
                     "checks_s": "Checks",
                 },
                 height=300,
-                y_title="Seconds",
                 y_format=",.1~f",
+                y_suffix=" s",
+                dates="time",
             ))
 
         with card(
@@ -522,7 +527,7 @@ with fresh_tab:
                     "age": "Age",
                     "threshold": "Expected",
                     "checked_at": st.column_config.DatetimeColumn(
-                        "Checked", format="YYYY-MM-DD HH:mm"),
+                        "Checked", format=TIME_COLUMN),
                 },
             )
 
@@ -550,7 +555,7 @@ with quality_tab:
                 width="stretch",
                 column_config={
                     "checked_at": st.column_config.DatetimeColumn(
-                        "Checked", format="YYYY-MM-DD HH:mm"),
+                        "Checked", format=TIME_COLUMN),
                     "status": "Status",
                     "check_name": "Check",
                     "target": "Target",
@@ -589,7 +594,7 @@ with stale_tab:
                 y=staleness["unchanged"],
                 mode="lines+markers",
                 line={"color": t.series[0]},
-                hovertemplate="%{x|%Y-%m-%d}: %{y:.1f}% unchanged"
+                hovertemplate="%{x|%a %-d %b %Y}: %{y:.1f}% unchanged"
                               "<extra></extra>",
             ))
 
@@ -598,11 +603,13 @@ with stale_tab:
                 line_width=1,
                 line_color=t.muted,
                 annotation_text="frozen",
+                annotation_position="bottom right",
                 annotation_font_color=t.muted,
             )
 
-            style(figure, height=300, legend=False,
-                  y_title="Values unchanged (%)")
+            style(figure, height=300, legend=False)
+            figure.update_traces(marker=dots(staleness["unchanged"]))
+            date_axis(figure)
             figure.update_yaxes(range=[0, 101], ticksuffix="%")
             show(figure)
 
@@ -664,7 +671,7 @@ with budget_tab:
                          annotation_text="plan",
                          annotation_font_color=t.muted)
         style(figure, height=240, legend=False,
-              x_title="Requests in the period (% of plan)")
+              x_title="% of plan")
         figure.update_xaxes(showgrid=True, ticksuffix="%")
         show(figure)
 

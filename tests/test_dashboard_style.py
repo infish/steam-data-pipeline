@@ -5,12 +5,13 @@ from decimal import Decimal
 from pathlib import Path
 
 import pandas as pd
+import plotly.graph_objects as go
 from streamlit.testing.v1 import AppTest
 
 from dashboard_style import (
-    CLICKABLE_CHART_CSS, STEAM_BLUE_CSS, as_text, compact,
-    count_ticks, game_art_css, game_bars, hbar, is_late, rank_axis,
-    run_badge, time_ago, tokens,
+    CLICKABLE_CHART_CSS, STEAM_BLUE_CSS, as_text, compact, count_ticks,
+    date_axis, diverging_hbar, game_art_css, game_bars, hbar, hour_axis,
+    is_late, line, rank_axis, run_badge, time_ago, tokens,
 )
 
 
@@ -198,7 +199,7 @@ class GameBarsTests(unittest.TestCase):
 
         self.assertEqual(text[1:], ["Dota 2", "Counter-Strike 2"])
         self.assertTrue(text[0].endswith("…"))
-        self.assertLessEqual(len(text[0]), 24)
+        self.assertLessEqual(len(text[0]), 20)
 
     def test_every_trace_carries_the_appid_last(self):
         for trace in self.figure().data:
@@ -283,5 +284,132 @@ class HoverNumberTests(unittest.TestCase):
             for path in [SRC / "dashboard_style.py",
                          *sorted((SRC / "dashboard_pages").glob("*.py"))]
             for match in broken.finditer(path.read_text(encoding="utf-8"))
+        ]
+        self.assertEqual(offenders, [])
+
+
+class DateAxisTests(unittest.TestCase):
+    """One date style, level and short enough for a phone."""
+
+    def axis(self, kind, days=60):
+        dates = pd.date_range("2026-11-01", periods=days)
+        figure = go.Figure(go.Bar(x=dates, y=list(range(days))))
+        return date_axis(figure, kind).layout.xaxis
+
+    def test_labels_are_level_and_few(self):
+        for kind in ("day", "time", "month"):
+            axis = self.axis(kind)
+            self.assertEqual(axis.tickangle, 0)
+            self.assertLessEqual(axis.nticks, 6)
+
+    def test_day_labels_have_no_clock_or_year(self):
+        formats = [stop.value for stop in self.axis("day").tickformatstops]
+
+        self.assertIn("%-d %b", formats)
+        self.assertFalse([f for f in formats if "%m" in f or "%Y-" in f])
+
+    def test_hover_names_the_full_date(self):
+        self.assertEqual(self.axis("day").hoverformat, "%a %-d %b %Y")
+        self.assertEqual(self.axis("time").hoverformat,
+                         "%a %-d %b %Y, %H:%M")
+        self.assertEqual(self.axis("month").hoverformat, "%b %Y")
+
+    def test_a_few_days_get_one_label_each(self):
+        # Plotly would otherwise repeat a day for its noon tick.
+        self.assertEqual(self.axis("day", days=3).dtick, 86_400_000)
+        self.assertIsNone(self.axis("day").dtick)
+
+    def test_an_empty_chart_is_fine(self):
+        date_axis(go.Figure(), "day")
+
+
+class LineTests(unittest.TestCase):
+    def figure(self, values, **options):
+        frame = pd.DataFrame({
+            "day": pd.date_range("2026-11-01", periods=len(values)),
+            "players": values,
+        })
+        return line(frame, "day", {"players": "Players"}, **options)
+
+    def test_a_long_line_has_no_dots(self):
+        trace = self.figure([1000.0 + i for i in range(60)]).data[0]
+
+        self.assertEqual(set(trace.marker.size), {0})
+
+    def test_a_short_line_keeps_its_dots(self):
+        trace = self.figure([1.0, 2.0, 3.0]).data[0]
+
+        self.assertEqual(trace.marker.size, 8)
+
+    def test_a_lone_point_between_gaps_stays_visible(self):
+        values = [1000.0 + i for i in range(60)]
+        values[20] = values[22] = None
+        trace = self.figure(values).data[0]
+
+        self.assertEqual([i for i, size in enumerate(trace.marker.size)
+                          if size], [21])
+        self.assertEqual(trace.marker.opacity, 1)
+
+    def test_large_counts_are_short_on_the_axis_and_exact_on_hover(self):
+        figure = self.figure([120_000.0, 90_000.0])
+
+        self.assertEqual(figure.layout.yaxis.tickformat, "~s")
+        self.assertIn("%{y:,.0f}", figure.data[0].hovertemplate)
+
+    def test_a_unit_shows_on_the_axis_and_on_hover(self):
+        figure = self.figure([80.0, 81.5], y_format=".1f", y_suffix="%")
+
+        self.assertEqual(figure.layout.yaxis.ticksuffix, "%")
+        self.assertIn("%{y:.1f}%<extra>", figure.data[0].hovertemplate)
+
+
+class ShortBarNameTests(unittest.TestCase):
+    NAMES = ["Call of Duty: Modern Warfare II",
+             "Call of Duty: Modern Warfare III"]
+
+    def test_names_that_shorten_alike_keep_their_own_bars(self):
+        frame = pd.DataFrame({"name": self.NAMES, "value": [1, 2]})
+
+        for figure in (
+            diverging_hbar(frame, "value", "name", hovertemplate="%{y}"),
+            hbar(frame, "value", "name"),
+        ):
+            self.assertEqual(list(figure.data[0].y), self.NAMES)
+            self.assertEqual(list(figure.layout.yaxis.tickvals), self.NAMES)
+            for text in figure.layout.yaxis.ticktext:
+                self.assertLessEqual(len(text), 20)
+                self.assertTrue(text.endswith("…"))
+
+    def test_own_label_text(self):
+        frame = pd.DataFrame({"name": ["A", "B"], "value": [2, 1],
+                              "text": ["A<br>4 Dec", "B<br>5 Dec"]})
+        figure = diverging_hbar(frame, "value", "name", hovertemplate="%{y}",
+                                tick_text="text")
+
+        # In the order of the bars: smallest first.
+        self.assertEqual(list(figure.layout.yaxis.ticktext),
+                         ["B<br>5 Dec", "A<br>4 Dec"])
+
+
+class HourAxisTests(unittest.TestCase):
+    def test_every_third_hour_is_labelled(self):
+        axis = hour_axis(go.Figure()).layout.xaxis
+
+        self.assertEqual(axis.type, "category")
+        self.assertEqual(list(axis.tickvals)[:3], ["00", "03", "06"])
+        self.assertEqual(axis.tickangle, 0)
+
+
+class OneDateStyleTests(unittest.TestCase):
+    def test_no_page_writes_dates_its_own_way(self):
+        # Dates come from date_axis, day_text, format_prague_time and the
+        # two table formats.
+        own_way = re.compile(r"YYYY-MM|%Y-%m|%d %b|%b %-d|%b %d")
+        offenders = [
+            f"{path.name}: {match.group()}"
+            for path in [SRC / "dashboard_common.py",
+                         SRC / "dashboard_style.py",
+                         *sorted((SRC / "dashboard_pages").glob("*.py"))]
+            for match in own_way.finditer(path.read_text(encoding="utf-8"))
         ]
         self.assertEqual(offenders, [])

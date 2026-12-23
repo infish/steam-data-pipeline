@@ -207,7 +207,7 @@ with year_tab:
                                   "<extra></extra>",
                 ))
 
-            style(figure, height=320, y_title="Games")
+            style(figure, height=320)
             # Legend in trace order (Paid first), not Plotly's reversed
             # order for stacks.
             figure.update_layout(barmode="stack",

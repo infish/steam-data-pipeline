@@ -171,11 +171,94 @@ def show(figure, key=None):
     )
 
 
-def line(df, x, series, height=320, y_title=None, x_title=None,
-         y_format=",.0f", x_format=None):
-    """A multi-series line chart; series maps column -> display name.
+# Every date on the dashboard reads "14 Dec 2026"; these are the formats for
+# table columns (day_text and format_prague_time write it in texts).
+DATE_COLUMN = "D MMM YYYY"
+TIME_COLUMN = "D MMM YYYY, HH:mm"
+HOVER_DATES = {
+    "day": "%a %-d %b %Y",
+    "time": "%a %-d %b %Y, %H:%M",
+    "month": "%b %Y",
+}
+DAY_MS = 24 * 3600 * 1000
 
-    Rows with NaN values break the line, so gaps stay visible.
+
+def date_axis(figure, kind="day"):
+    """Date labels short enough to stay level on a phone: "14 Dec".
+
+    kind says what a point is: a "day", a "time" or a "month". The hover
+    names it in full. The server doesn't know the screen's width, so the
+    number of labels is one that also fits a phone.
+    """
+    axis = {
+        "type": "date",
+        "tickangle": 0,
+        "nticks": 6,
+        "hoverformat": HOVER_DATES[kind],
+        "tickformatstops": [
+            {"dtickrange": [None, DAY_MS / 2], "value": "%H:%M<br>%-d %b"},
+            {"dtickrange": [DAY_MS, "M1"], "value": "%-d %b"},
+            {"dtickrange": ["M3", None], "value": "%b<br>%Y"},
+        ],
+    }
+
+    if kind == "month":
+        axis.update(tickformat="%b<br>%Y", tickformatstops=None)
+
+    # With only a few points Plotly puts ticks between them, which would
+    # repeat the same day or month.
+    dates = pd.to_datetime(pd.Series([
+        value for trace in figure.data if trace.x is not None
+        for value in trace.x
+    ], dtype="object"), utc=True).dropna()
+    span = (dates.max() - dates.min()).days if not dates.empty else None
+
+    if kind == "day" and span is not None and span <= 4:
+        axis["dtick"] = DAY_MS
+    elif kind == "month" and span is not None and span <= 125:
+        axis["dtick"] = "M1"
+
+    return figure.update_xaxes(**axis)
+
+
+def hour_axis(figure):
+    """The 24 hours of a day ("00" to "23"), every third one labelled."""
+    return figure.update_xaxes(
+        type="category", tickangle=0, tickmode="array",
+        tickvals=[f"{hour:02d}" for hour in range(0, 24, 3)],
+    )
+
+
+# From this many points on, a dot on each would bury the line on a phone.
+MAX_DOTS = 31
+
+
+def dots(values):
+    """Marker settings for a line: a dot per point on a short line. A long
+    line only gets one on a lone point between two gaps, which would
+    otherwise not show at all."""
+    values = pd.Series(values).reset_index(drop=True)
+
+    if len(values) <= MAX_DOTS:
+        return {}
+
+    lone = (values.notna() & values.shift().isna()
+            & values.shift(-1).isna())
+    return {
+        "size": [6 if alone else 0 for alone in lone],
+        # Plotly makes sized markers see-through by default.
+        "opacity": 1,
+        "line": {"width": 0},
+    }
+
+
+def line(df, x, series, height=320, y_title=None, y_format=",.0f",
+         y_suffix="", dates="day"):
+    """A multi-series line chart over time; series maps column -> name.
+
+    Rows with NaN values break the line, so gaps stay visible. dates is the
+    kind of date in x (see date_axis). y_suffix is a unit such as "%",
+    shown on the axis and on hover; y_title is for units that need words.
     """
     t = tokens()
     figure = go.Figure()
@@ -189,27 +272,29 @@ def line(df, x, series, height=320, y_title=None, x_title=None,
             connectgaps=False,
             line={"color": t.series[index % len(t.series)]},
             marker={"color": t.series[index % len(t.series)]},
-            hovertemplate=f"%{{y:{y_format}}}<extra>{name}</extra>",
+            hovertemplate=(
+                f"%{{y:{y_format}}}{y_suffix}<extra>{name}</extra>"
+            ),
         ))
 
-    style(figure, height=height, legend=len(series) > 1,
-          y_title=y_title, x_title=x_title)
-    figure.update_layout(hovermode="x unified")
-    figure.update_yaxes(tickformat=y_format)
+    style(figure, height=height, legend=len(series) > 1, y_title=y_title)
 
-    if x_format:
-        figure.update_xaxes(tickformat=x_format, hoverformat=x_format)
+    for trace in figure.data:
+        trace.update(marker=dots(trace.y))
+
+    date_axis(figure, dates)
+    figure.update_layout(hovermode="x unified")
+    figure.update_yaxes(tickformat=y_format, ticksuffix=y_suffix)
+    values = pd.concat([df[column] for column in series]).dropna()
+
+    # "120k" leaves a phone more room than "120,000"; the hover is exact.
+    if y_format == ",.0f" and not values.empty and values.max() >= 1000:
+        figure.update_yaxes(tickformat="~s")
 
     # A flat series (often the first day after a deploy) would otherwise get
     # sub-unit ticks that all print the same label.
-    values = pd.concat([df[column] for column in series]).dropna()
-
     if values.nunique() <= 1:
         figure.update_yaxes(rangemode="tozero")
-
-    if (df[x].nunique() <= 1
-            and pd.api.types.is_datetime64_any_dtype(df[x])):
-        figure.update_xaxes(dtick=24 * 3600 * 1000)
 
     return figure
 
@@ -228,6 +313,33 @@ def as_text(values, fmt):
         "—" if value is None or pd.isna(value) else fmt.format(float(value))
         for value in values
     ]
+
+
+# Any longer and a phone has no room left for the bars.
+NAME_LENGTH = 20
+
+
+def short_name(name, limit=NAME_LENGTH):
+    """A name cut to `limit` characters with "…"; the hover keeps it whole."""
+    name = str(name)
+    return name if len(name) <= limit else name[:limit - 1].rstrip() + "…"
+
+
+def short_axis_names(figure, names, texts=None):
+    """Show long names shortened on the y axis, or the given texts.
+
+    Only the axis text changes: the bars keep their full names, as two
+    names can shorten to the same text and would then share one bar.
+    """
+    names = list(names)
+    return figure.update_yaxes(
+        tickmode="array",
+        tickvals=names,
+        ticktext=(
+            list(texts) if texts is not None
+            else [short_name(name) for name in names]
+        ),
+    )
 
 
 def hbar(df, value, label, height=None, x_title=None, value_format=",.0f",
@@ -267,7 +379,7 @@ def hbar(df, value, label, height=None, x_title=None, value_format=",.0f",
           legend=False, x_title=x_title)
     figure.update_xaxes(showgrid=True, **count_ticks(df[value].max()))
     figure.update_yaxes(showgrid=False)
-    return figure
+    return short_axis_names(figure, df[label])
 
 
 # Over a clickable chart's plot area the pointer is a hand: every row there
@@ -275,14 +387,6 @@ def hbar(df, value, label, height=None, x_title=None, value_format=",.0f",
 CLICKABLE_CHART_CSS = (
     ".stPlotlyChart .nsewdrag { cursor: pointer !important; }"
 )
-NAME_LENGTH = 24
-
-
-def short_name(name, limit=NAME_LENGTH):
-    """A name cut to `limit` characters with "…"; the hover keeps it whole."""
-    name = str(name)
-    return name if len(name) <= limit else name[:limit - 1].rstrip() + "…"
-
 
 def game_bars(df, value, label, appid, hovertemplate, colors=None,
               customdata_columns=(), x_title=None):
@@ -301,7 +405,7 @@ def game_bars(df, value, label, appid, hovertemplate, colors=None,
     customdata = df[[*customdata_columns, appid]].to_numpy()
     rows = len(df)
     figure = make_subplots(rows=1, cols=2, shared_yaxes=True,
-                           column_widths=[0.4, 0.6],
+                           column_widths=[0.48, 0.52],
                            horizontal_spacing=0.02)
     figure.add_trace(go.Bar(
         x=[1] * rows,
@@ -312,7 +416,7 @@ def game_bars(df, value, label, appid, hovertemplate, colors=None,
         text=[short_name(name) for name in df[label]],
         textposition="inside",
         insidetextanchor="end",
-        textfont={"color": t.ink, "size": 14},
+        textfont={"color": t.ink, "size": 13},
         constraintext="none",
         customdata=customdata,
         hoverinfo="none",
@@ -331,16 +435,17 @@ def game_bars(df, value, label, appid, hovertemplate, colors=None,
     figure.update_yaxes(showticklabels=False, showgrid=False)
     figure.update_xaxes(range=[0, 1], visible=False, row=1, col=1)
     figure.update_xaxes(showgrid=True, title={"text": x_title},
-                        row=1, col=2)
+                        tickangle=0, nticks=4, row=1, col=2)
     return figure
 
 
-def diverging_hbar(df, value, label, x_title, hovertemplate,
-                   customdata_columns=(), suffix="%", decimals=1):
+def diverging_hbar(df, value, label, hovertemplate, customdata_columns=(),
+                   suffix="%", decimals=1, tick_text=None):
     """Horizontal bars around zero: blue for a rise, red for a fall.
 
     The biggest moves either way, largest rise at the top. hovertemplate
-    uses %{y}, %{x} and %{customdata[i]} for customdata_columns.
+    uses %{y}, %{x} and %{customdata[i]} for customdata_columns. tick_text
+    is a column with two-line axis labels to show instead of the names.
     """
     t = tokens()
     df = df.sort_values(value)
@@ -352,12 +457,15 @@ def diverging_hbar(df, value, label, x_title, hovertemplate,
         customdata=df[list(customdata_columns)] if customdata_columns else None,
         hovertemplate=hovertemplate + "<extra></extra>",
     ))
-    style(figure, height=max(220, 30 * len(df) + 40), legend=False,
-          x_title=x_title)
+    row_height = 30 if tick_text is None else 44
+    style(figure, height=max(220, row_height * len(df) + 40), legend=False)
     figure.update_xaxes(showgrid=True, zeroline=True, zerolinecolor=t.axis,
-                        ticksuffix=suffix, tickformat=f".{decimals}~f")
+                        ticksuffix=suffix, tickformat=f".{decimals}~f",
+                        tickangle=0, nticks=5)
     figure.update_yaxes(showgrid=False)
-    return figure
+    return short_axis_names(
+        figure, df[label], None if tick_text is None else df[tick_text]
+    )
 
 
 def count_ticks(max_value):

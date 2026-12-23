@@ -9,6 +9,7 @@ import streamlit as st
 from dashboard_common import (
     cache_note,
     cached_read_sql,
+    day_text,
     format_number,
     format_prague_time,
     steamspy_frozen_note,
@@ -25,9 +26,12 @@ from dashboard_data import (
     with_missing_days,
 )
 from dashboard_style import (
+    DATE_COLUMN,
+    TIME_COLUMN,
     card,
     compact,
     count_ticks,
+    date_axis,
     frozen_note,
     game_art_css,
     line,
@@ -305,8 +309,6 @@ with players_tab:
                     "avg_players": "Daily average",
                     "avg_players_7d": "7-day average",
                 },
-                y_title="Players",
-                x_format="%Y-%m-%d",
             )
             first, last = filled["observation_date"].min(), \
                 filled["observation_date"].max()
@@ -328,17 +330,17 @@ with players_tab:
                     {"observation_date": "UTC day",
                      "peak_players": "Peak",
                      "avg_players": "Average",
-                     "avg_players_7d": "7-day average"},
+                     "avg_players_7d": "7-day avg"},
                     sort_by="observation_date",
                     limit=14,
                 ),
                 column_config={
                     "UTC day": st.column_config.DateColumn(
-                        format="YYYY-MM-DD"),
+                        format=DATE_COLUMN),
                     "Peak": st.column_config.NumberColumn(format="localized"),
                     "Average": st.column_config.NumberColumn(
                         format="localized"),
-                    "7-day average": st.column_config.NumberColumn(
+                    "7-day avg": st.column_config.NumberColumn(
                         format="localized"),
                 },
             )
@@ -353,9 +355,7 @@ with players_tab:
                     "observation_date",
                     {"best_rank": "Best rank"},
                     height=240,
-                    y_title="Rank",
                     y_format="d",
-                    x_format="%Y-%m-%d",
                 )
                 figure.update_yaxes(**rank_axis(filled["best_rank"]))
                 show(figure)
@@ -392,8 +392,7 @@ with players_tab:
                 "measurement_time",
                 {"current_players": "Current players"},
                 height=280,
-                y_title="Players",
-                x_format="%Y-%m-%d %H:%M",
+                dates="time",
             ))
 
             peak_hour = cached_read_sql(
@@ -456,9 +455,8 @@ with reviews_tab:
                     "positive_share_30d": "Last 30 days",
                 },
                 height=280,
-                y_title="Positive reviews (%)",
                 y_format=".1f",
-                x_format="%Y-%m-%d",
+                y_suffix="%",
             ))
 
             if latest_values_identical(reviews["total_reviews"]):
@@ -484,7 +482,8 @@ with reviews_tab:
                     hovertemplate="%{x|%b %Y}: %{y:,.0f} reviews"
                                   "<extra></extra>",
                 ))
-                style(figure, height=260, legend=False, y_title="Reviews")
+                style(figure, height=260, legend=False)
+                date_axis(figure, "month")
                 figure.update_layout(bargap=0.15)
                 figure.update_yaxes(**count_ticks(history["reviews"].max()))
                 show(figure)
@@ -499,9 +498,9 @@ with reviews_tab:
                     "period_start",
                     {"positive_share": "Positive share"},
                     height=260,
-                    y_title="Positive (%)",
                     y_format=".1f",
-                    x_format="%b %Y",
+                    y_suffix="%",
+                    dates="month",
                 ))
 
 # ---- Price ----------------------------------------------------------------
@@ -542,7 +541,6 @@ with price_tab:
                     height=260,
                     y_title=f"Price ({currency})",
                     y_format=",.2f",
-                    x_format="%Y-%m-%d",
                 )
                 figure.update_traces(line_shape="hv")
                 show(figure)
@@ -554,6 +552,10 @@ with price_tab:
                 hide_index=True,
                 width="stretch",
                 column_config={
+                    "valid_from": st.column_config.DatetimeColumn(
+                        format=TIME_COLUMN),
+                    "valid_to": st.column_config.DatetimeColumn(
+                        format=TIME_COLUMN),
                     "initial_price": st.column_config.NumberColumn(
                         "Initial (cents)", format="%d"),
                     "final_price": st.column_config.NumberColumn(
@@ -582,7 +584,7 @@ with updates_tab:
                 width="stretch",
                 column_config={
                     "event_time": st.column_config.DatetimeColumn(
-                        "Published", format="YYYY-MM-DD HH:mm"),
+                        "Published", format=TIME_COLUMN),
                     "title": st.column_config.TextColumn("Title"),
                     "url": st.column_config.LinkColumn(
                         "Link", display_text="Open"),
@@ -615,7 +617,7 @@ with about_tab:
         facts, tag_list = st.columns([1, 2], gap="medium")
 
         released = (
-            row["release_date"] if pd.notna(row["release_date"])
+            day_text(row["release_date"]) if pd.notna(row["release_date"])
             else row["release_date_text"] or "unknown"
         )
 
