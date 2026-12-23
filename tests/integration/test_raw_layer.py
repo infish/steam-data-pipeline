@@ -94,6 +94,7 @@ class RawLayerIntegrationTests(IntegrationTestCase):
                     "valve_top_concurrent": 1,
                     "valve_current_players": 2,
                     "valve_most_played": 1,
+                    "steam_front_page": 1,
                 },
                 "refresh_hourly": {
                     "steamspy_appdetails": 4,
@@ -372,6 +373,7 @@ class RawLayerIntegrationTests(IntegrationTestCase):
                 "valve_top_concurrent": 1,
                 "valve_current_players": 2,
                 "valve_most_played": 1,
+                "steam_front_page": 1,
                 "steam_review_summary": 3,
                 "steam_review_histogram": 3,
                 "steam_news": 3,

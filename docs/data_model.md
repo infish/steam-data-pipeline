@@ -121,6 +121,16 @@ Also collected by `reviews_daily` for the tracked games:
   news `gid` is stored once; later runs add only new ones. Article text is not
   stored.
 
+## `store_events`
+
+Collected by `players_hourly`: the Steam events shown on the Store's front
+page, one row per event with its name, the addresses of its art, and when it
+was first and last seen. The first check that no longer finds an event sets
+`ended_at`. The same name seen again within 30 days continues the same row;
+after that it is a new event (next year's Winter Sale). Checks run hourly, so
+the times are up to an hour late. The dashboard shows the running event's art
+behind its pages.
+
 ## `steam_game_measurements` (read-only)
 
 The combined player and review measurements of the single daily run used

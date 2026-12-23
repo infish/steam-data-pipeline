@@ -329,5 +329,16 @@
     "fetched_at_utc": "2026-10-23T10:47:41+00:00",
     "response_bytes": 10421,
     "trimmed": "kept only response.query_summary; the review, cursor, day_range_used and total_matching removed"
+  },
+  {
+    "fixture": "front_page/winter_sale.html",
+    "url": "https://store.steampowered.com/",
+    "params": {
+      "l": "english"
+    },
+    "http_status": 200,
+    "fetched_at_utc": "2026-12-23T15:49:00+00:00",
+    "response_bytes": 1313301,
+    "trimmed": "kept only the description and the top of the page body (docs/sources.md)"
   }
 ]

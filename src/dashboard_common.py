@@ -1,5 +1,6 @@
 """Database access and formatting shared by the dashboard pages."""
 
+import logging
 import re
 import threading
 
@@ -62,8 +63,8 @@ REQUEST_BUDGET = [
     {
         "budget": "Steam Store",
         "sources": ("store_appdetails", "store_prices",
-                    "steam_review_histogram"),
-        "planned": 770,
+                    "steam_review_histogram", "steam_front_page"),
+        "planned": 794,
         "period_days": 1,
         "limit": "150 per 5 min (paced 2.1 s)",
         "window_limit": 150,
@@ -112,6 +113,30 @@ def _read_sql(query, params):
 @st.cache_data(ttl=QUERY_CACHE_SECONDS, show_spinner=False)
 def cached_read_sql(query, params=()):
     return read_sql(query, tuple(params))
+
+
+def current_event():
+    """The Steam event running now (name, art_url, art_mobile_url), or None.
+
+    When Steam's front page cannot be read, the last event stays for a day.
+    The event only decorates the pages, so a failed lookup never stops one.
+    """
+    try:
+        events = cached_read_sql("""
+            SELECT name, art_url, art_mobile_url
+            FROM store_events
+            WHERE ended_at IS NULL
+              AND last_seen_at >= UTC_TIMESTAMP() - INTERVAL 24 HOUR
+            ORDER BY last_seen_at DESC
+            LIMIT 1
+        """)
+    except DashboardBusy:
+        raise
+    except Exception as error:
+        logging.warning("Could not look up the Steam event: %s", error)
+        return None
+
+    return None if events.empty else events.iloc[0].to_dict()
 
 
 def format_number(value):

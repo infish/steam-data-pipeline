@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from dashboard_common import cached_read_sql, read_sql
+from dashboard_common import cached_read_sql, current_event, read_sql
 
 
 @st.cache_data(ttl=60, show_spinner=False)
@@ -10,13 +10,14 @@ def run_example(query):
     # At most a minute old: on a public dashboard, repeated clicks by many
     # visitors then cost one query a minute, not one per click.
     return read_sql(query)
-from dashboard_style import card, page_header
+from dashboard_style import card, event_css, page_header
 
 
 page_header(
     "Explorer",
     "Browse the tables, views and marts, and run predefined example "
-    "queries. Read-only: the dashboard's database account can only SELECT."
+    "queries. Read-only: the dashboard's database account can only SELECT.",
+    backdrop=event_css(current_event()),
 )
 
 EXPLORER_OBJECTS = {
@@ -47,6 +48,7 @@ EXPLORER_OBJECTS = {
     "review_reconciliation",
     "review_rollups",
     "steam_game_measurements",
+    "store_events",
 }
 
 EXAMPLE_QUERIES = {

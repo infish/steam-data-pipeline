@@ -9,6 +9,7 @@ from dashboard_common import (
     cache_note,
     cached_read_sql,
     current_check_results,
+    current_event,
     day_text,
     format_number,
     format_prague_time,
@@ -32,6 +33,8 @@ from dashboard_style import (
     count_ticks,
     game_bars,
     is_late,
+    event_badge,
+    event_css,
     page_header,
     show,
     show_exact_values,
@@ -55,11 +58,16 @@ def game_table(frame, columns, sort_by):
     return table.drop(columns="appid"), table["appid"]
 
 
+event = current_event()
 page_header(
     "Overview",
     "Who is playing what on Steam right now, what changed this week, and "
-    "how fresh the data is."
+    "how fresh the data is.",
+    backdrop=event_css(event, sharp=True),
 )
+
+if event is not None:
+    st.markdown(event_badge(event))
 
 runs = latest_runs()
 

@@ -167,6 +167,17 @@
             "is_developer_post": "feed_type = 1.",
             "first_seen_at": "Load time of the run that first stored the item."
           }
+        },
+        "store_events": {
+          "description": "Steam events shown on the Store's front page (e.g. the Steam Winter Sale), as seen by players_hourly once an hour. One row per event; the dashboard shows the running event's art.",
+          "columns": {
+            "name": "The event's name from the page's description.",
+            "art_url": "The art behind the front page, on Steam's servers; the newest seen.",
+            "art_mobile_url": "The same for phones; NULL when the page names none.",
+            "first_seen_at": "Load time of the first run that saw the event.",
+            "last_seen_at": "Load time of the last run that saw the event.",
+            "ended_at": "Load time of the first run that no longer saw it; NULL while it runs."
+          }
         }
       }
     },

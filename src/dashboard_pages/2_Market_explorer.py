@@ -3,12 +3,18 @@
 import plotly.graph_objects as go
 import streamlit as st
 
-from dashboard_common import cache_note, cached_read_sql, steamspy_frozen_note
+from dashboard_common import (
+    cache_note,
+    cached_read_sql,
+    current_event,
+    steamspy_frozen_note,
+)
 from dashboard_style import (
     card,
     count_ticks,
     frozen_note,
     hbar,
+    event_css,
     page_header,
     show,
     style,
@@ -19,7 +25,8 @@ from dashboard_style import (
 page_header(
     "Market explorer",
     "How the catalog breaks down by genre, user tag, release year and "
-    "pricing."
+    "pricing.",
+    backdrop=event_css(current_event()),
 )
 
 coverage = cached_read_sql("""

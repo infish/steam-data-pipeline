@@ -343,6 +343,20 @@ Steam news and update posts per game, one row per news gid; article text is not 
 | `first_seen_at` | datetime(6) | no |  | Load time of the run that first stored the item. |
 | `run_id` | bigint unsigned | no | index |  |
 
+### `store_events` (table)
+
+Steam events shown on the Store's front page (e.g. the Steam Winter Sale), as seen by players_hourly once an hour. One row per event; the dashboard shows the running event's art.
+
+| Column | Type | Null | Key | Description |
+| --- | --- | --- | --- | --- |
+| `event_id` | bigint unsigned | no | PK |  |
+| `name` | varchar(100) | no |  | The event's name from the page's description. |
+| `art_url` | varchar(500) | no |  | The art behind the front page, on Steam's servers; the newest seen. |
+| `art_mobile_url` | varchar(500) | yes |  | The same for phones; NULL when the page names none. |
+| `first_seen_at` | datetime(6) | no |  | Load time of the first run that saw the event. |
+| `last_seen_at` | datetime(6) | no | index | Load time of the last run that saw the event. |
+| `ended_at` | datetime(6) | yes |  | Load time of the first run that no longer saw it; NULL while it runs. |
+
 ## Analytics marts
 
 Rebuilt after every job by `db/transforms/` (see marts.md and lineage.md).

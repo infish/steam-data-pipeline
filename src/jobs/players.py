@@ -7,6 +7,7 @@ from api.steam_api import (
     ENRICHMENT_ERRORS,
     get_most_played,
     get_player_measurements,
+    get_store_event,
 )
 from config import (
     get_catalog_from_valve_charts,
@@ -14,6 +15,11 @@ from config import (
 )
 from jobs.base import Job
 from jobs.loading import ensure_games, known_appids
+
+
+# The same event name seen again within this many days is the same event; the
+# next Winter Sale is a new one.
+SAME_EVENT_DAYS = 30
 
 
 def load_player_observations(cursor, observations, run_id, collected_at):
@@ -115,6 +121,61 @@ def load_most_played(cursor, rollup_date, rows, run_id):
     return len(rows)
 
 
+def record_store_event(cursor, event, seen_at):
+    """Store what the front page shows now: event, or None for no event.
+
+    An event is one row for as long as it runs. The first check without it
+    sets ended_at; if it comes back soon after (a page served without it for
+    an hour), it goes on as the same event.
+    """
+    same_event_since = seen_at - timedelta(days=SAME_EVENT_DAYS)
+    cursor.execute(
+        """
+        UPDATE store_events SET ended_at = %s
+        WHERE ended_at IS NULL AND (name <> %s OR last_seen_at < %s)
+        """,
+        (seen_at, event["name"] if event else "", same_event_since)
+    )
+
+    if event is None:
+        return 0
+
+    cursor.execute(
+        """
+        SELECT event_id FROM store_events
+        WHERE name = %s AND last_seen_at >= %s
+        ORDER BY last_seen_at DESC
+        LIMIT 1
+        """,
+        (event["name"], same_event_since)
+    )
+    rows = cursor.fetchall()
+
+    if rows:
+        cursor.execute(
+            """
+            UPDATE store_events
+            SET art_url = %s, art_mobile_url = %s, last_seen_at = %s,
+                ended_at = NULL
+            WHERE event_id = %s
+            """,
+            (event["art_url"], event["art_mobile_url"], seen_at, rows[0][0])
+        )
+    else:
+        cursor.execute(
+            """
+            INSERT INTO store_events (
+                name, art_url, art_mobile_url, first_seen_at, last_seen_at
+            )
+            VALUES (%s, %s, %s, %s, %s)
+            """,
+            (event["name"], event["art_url"], event["art_mobile_url"],
+             seen_at, seen_at)
+        )
+
+    return 1
+
+
 def delete_expired_observations(cursor, retention_days, now):
     """Hourly rows age out; player_daily keeps their rollups forever."""
     cursor.execute(
@@ -209,7 +270,21 @@ def run_players(ctx):
         measurements_loaded=loaded
     )
 
+    # Not when reprocessing: an old page says nothing about today's event.
     if not ctx.replay:
+        with ctx.step("store_event") as step:
+            try:
+                ctx.pace("store")
+                event = get_store_event(ctx.session, ctx.store)
+                step["rows"] = record_store_event(
+                    ctx.cursor, event, ctx.load_time()
+                )
+            except ENRICHMENT_ERRORS as error:
+                ctx.warn(
+                    "Steam's front page could not be read, so the dashboard"
+                    f" may miss a Steam event: {error}"
+                )
+
         retention_days = get_player_hourly_retention_days()
 
         with ctx.step("hourly_retention") as step:

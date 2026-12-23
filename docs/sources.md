@@ -32,6 +32,7 @@ Status values:
 | [Steam review histogram](#steam-review-histogram) | in use, with caveats | bucket dates | 1 day |
 | [Valve most played (daily peak)](#valve-most-played-daily-peak) | in use | `rollup_date` | 1 day |
 | [Steam news](#steam-news) | in use | `date` per item | as published |
+| [Steam front page](#steam-front-page) | in use, with caveats | none | when an event starts or ends |
 
 Rejected:
 
@@ -56,7 +57,7 @@ pipeline plans around; Phase 12 turns them into a per-job request budget.
 | Store `api/appdetails` (incl. price batch) | 150 requests per 5 min | informally reported ~200 per 5 min, with a margin |
 | Web API `IUserReviewsService/GetAppReviews` (keyless) | 250 requests per 5 min | unpublished ("a lower rate limit" without a key, 429 when exceeded); a live probe on 2026-10-23 ran 144, 201, 251 and 301 per 5 minutes without refusal or slowdown |
 | Store `appreviews` (switched off 2026-10-22) | — | was tested to 300 per 5 minutes on 2026-10-20 |
-| Store `appreviewhistogram` | shares the Store budget | undocumented; assumed |
+| Store `appreviewhistogram`, front page | shares the Store budget | undocumented; assumed |
 | Valve Web API (`api.steampowered.com`) | keep modest, no key used | no published keyless limit |
 
 All responses in the recording took under 0.3 s.
@@ -404,6 +405,37 @@ Caveats:
   is not stored.
 
 Fixtures: `news/<appid>.json` (without `contents` and `author`).
+
+## Steam front page
+
+**Status:** in use, with caveats: `players_hourly` keeps the running Steam
+event in `store_events`, and the dashboard shows its art.
+
+- URL: `https://store.steampowered.com/?l=english` (a web page, not an API)
+- Fields to use, from the HTML (`src/parsing/front_page.py`):
+  - the event's name, from the description "The Steam Winter Sale is on now";
+  - its art, the picture address in the `page_background_holder` block, and
+    the smaller one for phones in `page_background_holder_mobile`.
+- An event needs both a name and art. Only https addresses on
+  `steamstatic.com` are accepted, because they end up in the dashboard's
+  styling.
+
+Timestamps: none; the pipeline stores when it first and last saw the event.
+
+Caveats:
+
+- **Checked only with the Winter Sale** (2026-12-23). A smaller event may be
+  presented in another way; it is then not recognized, and the dashboard
+  stays blue.
+- Valve can change the page at any time. A page that cannot be read, or does
+  not look like the front page, is a run warning and changes nothing.
+- The page is about 1.3 MB, so the raw layer stores only an excerpt of a few
+  KB: the description and the top of the page, with the art. For this source
+  `payload_bytes` and `payload_sha256` describe the excerpt.
+
+Fixtures: `front_page/winter_sale.html` (recorded 2026-12-23, only the parts
+above kept) and `front_page/no_event.html` (written by hand from it; no page
+without an event has been recorded yet).
 
 ## Parsing rules
 
