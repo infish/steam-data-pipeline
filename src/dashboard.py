@@ -50,6 +50,8 @@ navigation = st.navigation({
     ],
 })
 
+REPOSITORY_URL = "https://github.com/infish/steam-data-pipeline"
+
 BUSY_NOTE = (
     "Many people are looking at the dashboard right now; try again in a "
     "minute."
@@ -118,6 +120,7 @@ inject_motion_css()
 
 with st.sidebar:
     st.markdown("### :orange[λ] Steam Data Pipeline")
+    st.caption(f"[Source code on GitHub]({REPOSITORY_URL})")
 
     data_status()
 
