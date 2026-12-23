@@ -7,7 +7,9 @@ timestamp means.
 The sidebar groups the pages into **Explore** (Overview, Game detail, Market
 explorer, Trends) and **Operate** (Pipeline, Explorer), and shows a status
 badge for each job's latest run (ok, warnings, late, failed) with its age,
-plus a link to Pipeline when data checks fail. Each page opens with
+plus a link to Pipeline when data checks fail. Under them it credits the
+sources of the data and artwork; Game detail names the publisher of the game
+whose art it shows, and Overview credits the event art. Each page opens with
 bordered headline numbers and then splits its detail into tabs. Charts share
 one style (`src/dashboard_style.py`): a palette checked for colour-vision
 deficiency, where a colour always means the same job or series, blue/red only

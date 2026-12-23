@@ -33,6 +33,7 @@ from dashboard_style import (
     count_ticks,
     date_axis,
     frozen_note,
+    game_art_credit,
     game_art_css,
     line,
     page_header,
@@ -158,6 +159,9 @@ reviews_collected = cached_read_sql(
     """,
     params=(appid,)
 )
+publisher = cached_read_sql(
+    "SELECT publisher FROM games WHERE appid = %s", params=(appid,)
+)
 
 # ---- Header ---------------------------------------------------------------
 
@@ -200,6 +204,9 @@ st.caption(
     "Reviews from "
     f"{measured_text(reviews_collected, 'reviews_collected_at')}."
 )
+st.caption(game_art_credit(
+    None if publisher.empty else publisher.iloc[0]["publisher"]
+))
 
 now, average, rank, share, current_price = st.columns(5)
 now.metric(

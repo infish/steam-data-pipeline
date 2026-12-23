@@ -111,6 +111,22 @@ class OverviewTests(unittest.TestCase):
 
         return app
 
+    def test_event_art_is_credited_only_during_an_event(self):
+        credit = "Event art: © Valve, via Steam"
+        art = "https://shared.akamai.steamstatic.com/sale.jpg"
+        event = {"name": "Winter Sale", "art_url": art,
+                 "art_mobile_url": art}
+
+        app = self.run_page(checks(FRESH))
+        self.assertNotIn(credit, [c.value for c in app.caption])
+
+        with patch.object(dashboard_common, "current_event",
+                          return_value=event):
+            app = self.run_page(checks(FRESH))
+
+        self.assertEqual(len(app.exception), 0)
+        self.assertIn(credit, [c.value for c in app.caption])
+
     def test_deep_blue_sits_behind_the_page(self):
         app = self.run_page(checks(FRESH))
 

@@ -87,6 +87,27 @@ class GameDetailPageTests(unittest.TestCase):
             [c.value for c in app.caption],
         )
 
+    def test_credits_the_publisher_for_the_art(self):
+        read_sql = fake_read_sql()
+
+        def with_publisher(query, params=()):
+            if "SELECT publisher FROM games" in query:
+                return pd.DataFrame({"publisher": ["Big *Fish* Games"]})
+            return read_sql(query, params)
+
+        app = self.run_page(with_publisher)
+
+        self.assertIn(
+            r"Background art: © Big \*Fish\* Games, via Steam",
+            [c.value for c in app.caption],
+        )
+
+    def test_unknown_publisher_still_gets_a_credit(self):
+        app = self.run_page(fake_read_sql())
+
+        self.assertIn("Background art: © its publisher, via Steam",
+                      [c.value for c in app.caption])
+
     def test_no_reviews_yet_shows_a_dash(self):
         app = self.run_page(fake_read_sql(review_time=None))
 

@@ -2,6 +2,16 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## Unreleased
+
+### Added
+
+- The dashboard credits its sources. The bottom of the sidebar names and links
+  the Steam Web API, the Steam Store and SteamSpy, and says who owns the
+  artwork and that the project is not affiliated with Valve. Game detail names
+  the publisher of the game whose art it shows, and Overview credits the event
+  art. The README has the same credits.
+
 ## v1.7.0 — 2026-12-23
 
 ### Added

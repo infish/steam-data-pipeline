@@ -649,10 +649,37 @@ def event_css(event, sharp=False):
     )
 
 
+def plain_markdown(text):
+    """Text from a source, escaped so that it cannot act as Markdown."""
+    return re.sub(r"([!-/:-@\[-`{-~])", r"\\\1", text)
+
+
 def event_badge(event):
-    # The name comes from Steam's page: escaped, it cannot act as Markdown.
-    name = re.sub(r"([!-/:-@\[-`{-~])", r"\\\1", event["name"])
+    name = plain_markdown(event["name"])
     return f":blue-badge[:material/celebration: {name} is on]"
+
+
+# Where the data and pictures come from, at the bottom of the sidebar.
+SOURCE_CREDITS = """
+**Data:** [Steam Web API](https://steamcommunity.com/dev) and
+[Steam Store](https://store.steampowered.com/) (Valve),
+[SteamSpy](https://steamspy.com/).
+
+**Artwork:** from Steam, © Valve and the games' developers and publishers.
+
+Not affiliated with or endorsed by Valve.
+"""
+EVENT_ART_CREDIT = "Event art: © Valve, via Steam"
+
+
+def game_art_credit(publisher):
+    """Who owns the art behind Game detail; publisher may be missing."""
+    owner = "its publisher"
+
+    if isinstance(publisher, str) and publisher.strip():
+        owner = plain_markdown(publisher.strip())
+
+    return f"Background art: © {owner}, via Steam"
 
 
 def page_header(title, description, backdrop=STEAM_BLUE_CSS):
