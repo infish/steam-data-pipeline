@@ -178,6 +178,19 @@ Configuration, manual runs, backfills, tests and security are in
 [`docs/operations.md`](docs/operations.md). Releases and the TrueNAS setup
 are in [`docs/deployment.md`](docs/deployment.md).
 
+## Data and artwork credits
+
+- **Data:** the [Steam Web API](https://steamcommunity.com/dev) and
+  [Steam Store](https://store.steampowered.com/) by Valve, and
+  [SteamSpy](https://steamspy.com/). [`docs/sources.md`](docs/sources.md)
+  lists every endpoint.
+- **Artwork:** the game and event pictures on the dashboard and in its
+  screenshots come from Steam and are © Valve and the games' developers and
+  publishers.
+
+This project is not affiliated with or endorsed by Valve. Steam and the Steam
+logo are trademarks of Valve Corporation.
+
 ## Documentation
 
 | Topic | Document |

@@ -27,6 +27,7 @@ from dashboard_data import (
     top_movers,
 )
 from dashboard_style import (
+    EVENT_ART_CREDIT,
     as_text,
     card,
     compact,
@@ -68,6 +69,7 @@ page_header(
 
 if event is not None:
     st.markdown(event_badge(event))
+    st.caption(EVENT_ART_CREDIT)
 
 runs = latest_runs()
 

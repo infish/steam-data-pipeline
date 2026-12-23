@@ -22,7 +22,7 @@ from dashboard_motion import (
     latest_runs_now,
     running_jobs,
 )
-from dashboard_style import run_badge, time_ago
+from dashboard_style import SOURCE_CREDITS, run_badge, time_ago
 
 
 st.set_page_config(
@@ -118,9 +118,11 @@ inject_motion_css()
 
 with st.sidebar:
     st.markdown("### :orange[λ] Steam Data Pipeline")
-    st.caption("SteamSpy catalog, Valve players, Steam Store and reviews.")
 
     data_status()
+
+    st.divider()
+    st.caption(SOURCE_CREDITS)
 
 try:
     navigation.run()
