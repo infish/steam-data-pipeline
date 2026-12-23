@@ -108,6 +108,43 @@ class GameDetailPageTests(unittest.TestCase):
         self.assertIn("Background art: © its publisher, via Steam",
                       [c.value for c in app.caption])
 
+    def price_shown(self, details):
+        """The Price metric of a game the Store lists without a price."""
+        read_sql = fake_read_sql()
+
+        def without_price(query, params=()):
+            if "FROM mart_price_status" in query:
+                return pd.DataFrame({"price_state": ["no_price"]})
+            if "SELECT * FROM game_details" in query:
+                return details
+            if "FROM game_genres" in query:
+                return pd.DataFrame({"description": ["Action"]})
+            if "FROM data_quality_results" in query:
+                return pd.DataFrame(columns=["check_name", "status"])
+            return read_sql(query, params)
+
+        app = self.run_page(without_price)
+        self.assertEqual(len(app.exception), 0)
+        (shown,) = [m.value for m in app.metric if m.label == "Price"]
+        return shown
+
+    def test_a_game_without_a_price_is_free_only_when_steam_says_so(self):
+        # The rest of the page reads the other columns.
+        columns = ["store_available", "release_date", "release_date_text",
+                   "required_age", "metacritic_score", "platform_windows",
+                   "platform_mac", "platform_linux", "details_fetched_at"]
+
+        for is_free, expected in ((1, "Free"), (0, "No price"),
+                                  (None, "No price")):
+            with self.subTest(is_free=is_free):
+                st.cache_data.clear()
+                details = pd.DataFrame([dict.fromkeys(columns)])
+                details["is_free"] = [is_free]
+                self.assertEqual(self.price_shown(details), expected)
+
+    def test_a_game_without_a_price_or_store_details_has_no_price(self):
+        self.assertEqual(self.price_shown(pd.DataFrame()), "No price")
+
     def test_no_reviews_yet_shows_a_dash(self):
         app = self.run_page(fake_read_sql(review_time=None))
 

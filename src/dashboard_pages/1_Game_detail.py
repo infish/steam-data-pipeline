@@ -21,6 +21,7 @@ from dashboard_data import (
     games_worth_opening,
     latest_share_text,
     latest_values_identical,
+    no_price_label,
     price_steps,
     query_appid,
     with_missing_days,
@@ -273,9 +274,12 @@ else:
             if status["on_sale"] else None
         )
     else:
-        price_text = {"no_price": "Free", "unavailable": "Unavailable"}.get(
-            status["price_state"], status["price_state"]
-        )
+        price_text = {
+            "no_price": no_price_label(
+                None if details.empty else details.iloc[0]["is_free"]
+            ),
+            "unavailable": "Unavailable",
+        }.get(status["price_state"], status["price_state"])
         price_delta = None
 
 current_price.metric(
