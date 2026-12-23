@@ -7,6 +7,7 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 import dashboard_common
+from dashboard_style import STEAM_BLUE_CSS
 
 NOW = datetime.now(timezone.utc).replace(
     tzinfo=None, minute=7, second=0, microsecond=0
@@ -87,6 +88,15 @@ class TrendsPageTests(unittest.TestCase):
             app.run()
 
         return app
+
+    def test_deep_blue_sits_behind_the_page(self):
+        app = self.run_page(fake_read_sql)
+
+        self.assertEqual(
+            [h.proto.body for h in app.get("html")
+             if ".stMain::before" in h.proto.body],
+            [f"<style>{STEAM_BLUE_CSS}</style>"],
+        )
 
     def test_every_tab_draws_from_its_data(self):
         app = self.run_page(fake_read_sql)

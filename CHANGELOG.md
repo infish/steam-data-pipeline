@@ -2,6 +2,16 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## Unreleased
+
+### Added
+
+- Every page except Game detail has a deep Steam-blue backdrop that fades
+  into black. Like the art on Game detail, which stays as it was, it keeps
+  still and fades out slowly as you scroll down. Charts, tiles, cards and
+  alerts sit on nearly solid dark panels, so their colors read the same as
+  before.
+
 ## v1.6.5 — 2026-12-23
 
 ### Added

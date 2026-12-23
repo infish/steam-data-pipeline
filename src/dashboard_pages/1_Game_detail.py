@@ -43,7 +43,8 @@ from dashboard_style import (
 page_header(
     "Game detail",
     "Everything collected for one game: players, reviews, price, updates "
-    "and Store attributes."
+    "and Store attributes.",
+    backdrop=None,
 )
 
 games = cached_read_sql("""

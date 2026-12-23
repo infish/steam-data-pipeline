@@ -5,10 +5,12 @@ from decimal import Decimal
 from pathlib import Path
 
 import pandas as pd
+from streamlit.testing.v1 import AppTest
 
 from dashboard_style import (
-    CLICKABLE_CHART_CSS, as_text, compact, count_ticks, game_art_css,
-    game_bars, hbar, is_late, rank_axis, run_badge, time_ago, tokens,
+    CLICKABLE_CHART_CSS, STEAM_BLUE_CSS, as_text, compact,
+    count_ticks, game_art_css, game_bars, hbar, is_late, rank_axis,
+    run_badge, time_ago, tokens,
 )
 
 
@@ -41,6 +43,39 @@ class GameArtCssTests(unittest.TestCase):
 
     def test_leaves_no_placeholder_behind(self):
         self.assertNotIn("__", game_art_css(730))
+
+
+class SteamBlueTests(unittest.TestCase):
+    def test_loads_nothing_from_outside(self):
+        self.assertIn("gradient(", STEAM_BLUE_CSS)
+        self.assertNotIn("url(", STEAM_BLUE_CSS)
+
+    def test_leaves_no_placeholder_behind(self):
+        self.assertNotIn("__", STEAM_BLUE_CSS)
+
+    def test_fades_and_keeps_panels_like_the_game_art(self):
+        for css in (STEAM_BLUE_CSS, game_art_css(730)):
+            self.assertIn("animation-range: 0 1200px", css)
+            self.assertIn("prefers-reduced-motion", css)
+
+            for panel in (".stMetric", ".m-tile", "st-key-card-", ".stAlert"):
+                self.assertIn(panel, css)
+
+    def test_every_card_carries_the_name_the_panel_rule_looks_for(self):
+        def page():
+            from dashboard_style import card
+
+            with card("Most played right now", "Top 15."):
+                pass
+
+        app = AppTest.from_function(page).run()
+
+        self.assertEqual(len(app.exception), 0)
+        self.assertIn("st-key-card-", STEAM_BLUE_CSS)
+        ids = [block.proto.id for block in app.main.children.values()
+               if block.type == "flex_container"]
+        self.assertTrue(ids and ids[0].endswith("card-Most played right now"),
+                        ids)
 
 
 class CountTicksTests(unittest.TestCase):
