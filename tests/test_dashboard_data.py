@@ -17,6 +17,7 @@ from dashboard_data import (
     job_health,
     latest_share_text,
     latest_values_identical,
+    no_price_label,
     percent_or_dash,
     price_steps,
     rank_moves,
@@ -306,6 +307,12 @@ class ReviewShareTextTests(unittest.TestCase):
         self.assertEqual(percent_or_dash(0.0), "0.0%")
         self.assertEqual(percent_or_dash(85.74), "85.7%")
         self.assertEqual(percent_or_dash(100), "100.0%")
+
+    def test_only_a_free_game_is_called_free(self):
+        self.assertEqual(no_price_label(1), "Free")
+        for unknown_or_paid in (0, None, float("nan")):
+            with self.subTest(is_free=unknown_or_paid):
+                self.assertEqual(no_price_label(unknown_or_paid), "No price")
 
     def test_latest_share_text_without_reviews(self):
         self.assertEqual(latest_share_text(pd.DataFrame()), "—")

@@ -286,6 +286,15 @@ def percent_or_dash(value):
     return f"{float(value):.1f}%"
 
 
+def no_price_label(is_free):
+    """What to call a game the Store lists without a price.
+
+    A paid game can lack a price too (not released yet, or no longer sold on
+    its own), so only Steam's own is_free flag makes it "Free".
+    """
+    return "Free" if is_free == 1 else "No price"
+
+
 def latest_share_text(reviews):
     """Lifetime positive share of the newest review row, or "—".
 

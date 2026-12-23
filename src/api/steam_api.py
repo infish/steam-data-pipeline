@@ -12,6 +12,7 @@ from api.pacing import Pacer
 from config import get_steamspy_config, get_tracked_appids
 from ingest.raw_store import RETRIED_PREFIX, MemoryRawStore
 from parsing.front_page import front_page_excerpt, parse_front_page
+from parsing.reviews import news_excerpt, review_summary_excerpt
 
 
 STEAMSPY_URL = "https://steamspy.com/api.php"
@@ -183,9 +184,11 @@ def create_session():
     return session
 
 
-def fetch_json(session, store, source, url, params=None):
+def fetch_json(session, store, source, url, params=None, excerpt=None):
     """GET a JSON endpoint through the raw landing layer (fetch_body)."""
-    return json.loads(fetch_body(session, store, source, url, params))
+    return json.loads(
+        fetch_body(session, store, source, url, params, excerpt)
+    )
 
 
 def fetch_body(session, store, source, url, params=None, excerpt=None):
@@ -194,7 +197,8 @@ def fetch_body(session, store, source, url, params=None, excerpt=None):
     The response is recorded before anything parses it, and the returned
     body comes from the stored payload, not from the live response, so a
     later reprocess reads exactly what this run read. excerpt(text) picks
-    the part of a large page worth storing.
+    the part worth storing: less of a large page, or an answer without the
+    personal content nothing reads.
     """
     try:
         response = session.get(url, params=params, timeout=REQUEST_TIMEOUT)
@@ -421,7 +425,8 @@ def fetch_news(session, store, appid, count=20):
         store,
         SOURCE_NEWS,
         STEAM_NEWS_URL,
-        {"appid": appid, "count": count}
+        {"appid": appid, "count": count},
+        excerpt=news_excerpt
     )
 
 
@@ -565,7 +570,8 @@ def fetch_review_summary(session, store, appid):
         store,
         SOURCE_REVIEW_SUMMARY,
         STEAM_REVIEWS_URL,
-        {"appid": appid, **REVIEW_PARAMS}
+        {"appid": appid, **REVIEW_PARAMS},
+        excerpt=review_summary_excerpt
     )
     summary = review_query_summary(reviews_data, appid)
     positive = summary.get("total_positive")

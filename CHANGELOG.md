@@ -8,6 +8,23 @@ This file records user-visible changes to the Steam data pipeline.
 
 - The sidebar links to the source code on GitHub, under the title.
 
+### Changed
+
+- The raw copies of Steam's answers no longer hold personal content. A review
+  answer is saved with its totals only, without the one review and Steam ID
+  that Steam adds, and a news answer is saved without the article text and
+  author. Titles, dates and links stay. Copies saved before this version are
+  deleted by the normal cleanup, within about 30 days.
+
+### Fixed
+
+- Game detail says "Free" only for games Steam says are free. A paid game
+  without a price, for example one that is not released yet, now shows
+  "No price".
+- A broken answer from the Steam Store no longer marks a game as not on the
+  Store. The game keeps its details, the run shows a warning, and the game is
+  asked again on the next run. Only a clear "no" from the Store counts.
+
 ## v1.7.1 — 2026-12-23
 
 ### Added

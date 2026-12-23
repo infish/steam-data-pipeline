@@ -1,5 +1,7 @@
-"""Parse the Steam review histogram and news (see docs/sources.md)."""
+"""Parse the Steam review histogram and news, and cut personal content from
+review and news answers before they are stored (see docs/sources.md)."""
 
+import json
 from datetime import datetime, timezone
 
 
@@ -10,6 +12,64 @@ SHARE_TOLERANCE_POINTS = 2.0
 
 MAX_TITLE_LENGTH = 500
 MAX_URL_LENGTH = 1000
+
+
+def json_object(text):
+    """The JSON object in text, or None when it holds anything else."""
+    try:
+        payload = json.loads(text)
+    except ValueError:
+        return None
+
+    return payload if isinstance(payload, dict) else None
+
+
+def review_summary_excerpt(text):
+    """A review answer without the review, its author's SteamID and the
+    paging fields: only success and query_summary, at the top level (the old
+    appreviews shape) and inside "response".
+
+    Text that is not a review answer (an HTML page, an error) is returned
+    unchanged.
+    """
+    payload = json_object(text)
+
+    if payload is None or not payload.keys() & {
+        "response", "query_summary", "reviews"
+    }:
+        return text
+
+    def summary_only(answer):
+        return {key: answer[key] for key in ("success", "query_summary")
+                if key in answer}
+
+    kept = summary_only(payload)
+
+    if "response" in payload:
+        answer = payload["response"]
+        kept["response"] = (
+            summary_only(answer) if isinstance(answer, dict) else None
+        )
+
+    return json.dumps(kept)
+
+
+def news_excerpt(text):
+    """A news answer without each item's article text and author. Text that
+    is not a news answer is returned unchanged."""
+    payload = json_object(text)
+    news = (payload or {}).get("appnews")
+    items = news.get("newsitems") if isinstance(news, dict) else None
+
+    if not isinstance(items, list):
+        return text
+
+    for item in items:
+        if isinstance(item, dict):
+            item.pop("contents", None)
+            item.pop("author", None)
+
+    return json.dumps(payload)
 
 
 def utc_date(timestamp):

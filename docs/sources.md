@@ -217,9 +217,11 @@ Timestamps: none; totals are as of the fetch.
 Freshness: `Cache-Control: public, max-age=600` (10 minutes).
 
 Caveats: the response also contains one full user review, a paging cursor,
-`day_range_used` and `total_matching`; none is used or stored. Totals can
-decrease when Steam reclassifies reviews. Some removed games answer
-`{"response": {}}` with no summary at all (app 12180 on 2026-10-24, which
+`day_range_used` and `total_matching`; none is used. They are removed before
+the answer is saved, so the raw layer keeps only `query_summary`. Answers
+saved by v1.7.1 and earlier hold the review until the raw retention deletes
+them. Totals can decrease when Steam reclassifies reviews. Some removed games
+answer `{"response": {}}` with no summary at all (app 12180 on 2026-10-24, which
 had 488 reviews in the Store's appreviews a week earlier), while other
 removed games still have one (436150). Such an answer is a warning, and
 the game waits for its next turn instead of being asked every hour.
@@ -401,8 +403,10 @@ Caveats:
 - `feed_type` `1` = the developer's Steam community announcements; `0` =
   external news sites (`feedlabel` such as `"PC Gamer"`). Only `feed_type = 1`
   should count as a developer event.
-- `contents` holds the full article text, including third-party articles; it
-  is not stored.
+- `contents` holds the full article text, including third-party articles, and
+  `author` a name. Nothing reads them, and both are removed before the answer
+  is saved. Answers saved by v1.7.1 and earlier hold them until the raw
+  retention deletes them.
 
 Fixtures: `news/<appid>.json` (without `contents` and `author`).
 

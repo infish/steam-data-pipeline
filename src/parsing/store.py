@@ -63,13 +63,26 @@ def parse_store_details(appid, payload):
 
     available is False when the Store answers success: false (for example a
     delisted or region-locked app); the other fields are then absent.
-    """
-    entry = (payload or {}).get(str(appid)) or {}
 
-    if not entry.get("success"):
+    Only an explicit "success": false says that. An answer without the game,
+    or a success without data, raises ValueError, so the game keeps its
+    details and is asked again (as parse_price_batch does for prices).
+    """
+    entry = payload.get(str(appid)) if isinstance(payload, dict) else None
+
+    if not isinstance(entry, dict) or "success" not in entry:
+        raise ValueError(
+            f"Store answer has no result for app {appid}: {payload!r:.40}"
+        )
+
+    if not entry["success"]:
         return {"appid": appid, "available": False}
 
-    data = entry.get("data") or {}
+    data = entry.get("data")
+
+    if not isinstance(data, dict) or not data:
+        raise ValueError(f"Store answer has no data for app {appid}")
+
     release = data.get("release_date") or {}
     platforms = data.get("platforms") or {}
     metacritic = data.get("metacritic") or {}
