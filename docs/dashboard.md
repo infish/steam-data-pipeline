@@ -7,7 +7,8 @@ timestamp means.
 The sidebar groups the pages into **Explore** (Overview, Game detail, Market
 explorer, Trends) and **Operate** (Pipeline, Explorer), and shows a status
 badge for each job's latest run (ok, warnings, late, failed) with its age,
-plus a link to Pipeline when data checks fail. Under them it credits the
+plus a link to Pipeline when data checks fail. The source code
+on GitHub is linked under the title. Under the badges it credits the
 sources of the data and artwork; Game detail names the publisher of the game
 whose art it shows, and Overview credits the event art. Each page opens with
 bordered headline numbers and then splits its detail into tabs. Charts share

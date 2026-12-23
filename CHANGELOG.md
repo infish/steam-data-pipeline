@@ -2,6 +2,12 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## Unreleased
+
+### Added
+
+- The sidebar links to the source code on GitHub, under the title.
+
 ## v1.7.1 — 2026-12-23
 
 ### Added
