@@ -39,8 +39,10 @@ class Job:
     name: str
     # body(ctx) collects, parses and loads; it raises to fail the run.
     body: Callable
-    # clear_run(cursor, run_id) deletes a run's loaded rows before reprocess.
-    clear_run: Optional[Callable] = None
+    # Tables holding one row per run and game. Reprocessing deletes the run's
+    # rows from them, and refuses a rebuild that does not bring every game
+    # back (reprocess.py).
+    run_tables: tuple = ()
     # SQL returning the original load time of run %s, for reprocessing.
     load_time_sql: Optional[str] = None
     # Older job names whose stuck RUNNING rows this job also reaps.

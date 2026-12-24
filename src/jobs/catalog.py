@@ -11,6 +11,7 @@ import logging
 
 from api.steam_api import (
     ENRICHMENT_ERRORS,
+    SOURCE_STEAMSPY_APPDETAILS,
     get_top_games,
     get_tracked_app_details,
     stopped_early,
@@ -28,6 +29,7 @@ from jobs.base import Job
 from jobs.dimensions import load_company_links
 from jobs.prices import check_prices
 from jobs.loading import (
+    apps_asked_in_run,
     catalog_appids,
     clean_float,
     clean_int,
@@ -297,10 +299,12 @@ def load_steamspy_page(ctx):
         return 0, 0, 0
 
     # Tracked apps off the page get a SteamSpy row from appdetails.
+    tracked = (
+        apps_asked_in_run(ctx.cursor, ctx.run_id, SOURCE_STEAMSPY_APPDETAILS)
+        if ctx.replay else get_tracked_appids()
+    )
     off_page_appids = [
-        appid
-        for appid in get_tracked_appids()
-        if str(appid) not in data
+        appid for appid in tracked if str(appid) not in data
     ]
 
     with ctx.step("backfill_tracked"):
@@ -410,17 +414,10 @@ def purge_expired_payloads(ctx):
         )
 
 
-def clear_catalog_run(cursor, run_id):
-    cursor.execute(
-        "DELETE FROM game_metric_snapshots WHERE run_id = %s",
-        (run_id,)
-    )
-
-
 CATALOG_JOB = Job(
     name="catalog_daily",
     body=run_catalog,
-    clear_run=clear_catalog_run,
+    run_tables=("game_metric_snapshots",),
     load_time_sql=(
         "SELECT MIN(snapshot_time) FROM game_metric_snapshots"
         " WHERE run_id = %s"

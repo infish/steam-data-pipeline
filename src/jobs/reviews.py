@@ -6,10 +6,15 @@ The other catalog games get their review summaries from refresh_hourly
 
 import logging
 
-from api.steam_api import get_review_summaries
+from api.steam_api import (
+    SOURCE_NEWS,
+    SOURCE_REVIEW_HISTOGRAM,
+    SOURCE_REVIEW_SUMMARY,
+    get_review_summaries,
+)
 from config import get_tracked_appids
 from jobs.base import Job
-from jobs.loading import known_appids
+from jobs.loading import apps_asked_in_run, known_appids
 from jobs.review_history import collect_histograms, collect_news
 
 
@@ -42,7 +47,17 @@ def load_review_observations(cursor, summaries, run_id, collected_at):
 
 
 def run_reviews(ctx):
-    tracked = get_tracked_appids()
+    if ctx.replay:
+        tracked = apps_asked_in_run(
+            ctx.cursor,
+            ctx.run_id,
+            SOURCE_REVIEW_SUMMARY,
+            SOURCE_REVIEW_HISTOGRAM,
+            SOURCE_NEWS
+        )
+    else:
+        tracked = get_tracked_appids()
+
     known = known_appids(ctx.cursor, tracked)
     appids = [appid for appid in tracked if appid in known]
 
@@ -89,17 +104,12 @@ def run_reviews(ctx):
     )
 
 
-def clear_reviews_run(cursor, run_id):
-    # Rollups and events are upserts keyed by period and gid; replaying the
-    # run re-applies them without duplicates.
-    for table in ("review_observations", "review_reconciliation"):
-        cursor.execute(f"DELETE FROM {table} WHERE run_id = %s", (run_id,))
-
-
 REVIEWS_JOB = Job(
     name="reviews_daily",
     body=run_reviews,
-    clear_run=clear_reviews_run,
+    # Rollups and events are upserts keyed by period and gid; replaying the
+    # run re-applies them without duplicates.
+    run_tables=("review_observations", "review_reconciliation"),
     load_time_sql=(
         "SELECT MIN(collected_at) FROM review_observations WHERE run_id = %s"
     ),

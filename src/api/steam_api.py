@@ -602,14 +602,16 @@ def fetch_review_summary(session, store, appid):
     }
 
 
-def get_player_measurements(session, store=None):
+def get_player_measurements(session, store=None, tracked=None):
     """Return (measurements, warnings) from Valve's player APIs.
 
     The top-100 chart covers most games in one request. Tracked apps outside
     it get a direct lookup; if the chart fails, every tracked app does. A
-    failed direct lookup skips that app with a warning.
+    failed direct lookup skips that app with a warning. tracked None means
+    today's STEAM_TRACKED_APPIDS; reprocessing passes the run's own games.
     """
     store = store or MemoryRawStore()
+    tracked = get_tracked_appids() if tracked is None else tracked
     warnings = []
 
     try:
@@ -621,7 +623,7 @@ def get_player_measurements(session, store=None):
         )
         measurements = {}
 
-    for appid in get_tracked_appids():
+    for appid in tracked:
         if appid in measurements:
             continue
 
