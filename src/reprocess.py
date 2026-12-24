@@ -8,8 +8,9 @@ parsing and loading code as the original run's job, inside one transaction
 that first deletes the run's loaded rows. Running it twice gives the same
 result. If a game that had a row would end up without one, the command fails
 and nothing changes.
-Requests the original run did not make (for example after STEAM_TRACKED_APPIDS
-changed) fail like an unreachable API and become warnings.
+The tracked games are the ones the run asked for, not today's
+STEAM_TRACKED_APPIDS; other settings are today's. A request the original run
+did not make fails like an unreachable API and becomes a warning.
 
 --seed-fixtures fills an empty database for demos and dashboard checks: it
 runs every job once against the recorded responses in tests/fixtures/sources

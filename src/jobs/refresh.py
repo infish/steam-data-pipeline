@@ -26,7 +26,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 from api.pacing import Pacer
-from api.steam_api import API_INTERVALS, get_review_summaries
+from api.steam_api import (
+    API_INTERVALS,
+    SOURCE_REVIEW_SUMMARY,
+    get_review_summaries,
+)
 from config import (
     get_details_refresh_days,
     get_quiet_reviews_refresh_days,
@@ -38,9 +42,10 @@ from config import (
     get_tracked_appids,
 )
 from database.mysql_database import get_connection
-from ingest.raw_store import NOT_RETRIED_SQL, RawStore
+from ingest.raw_store import RawStore
 from jobs.base import Job
 from jobs.dimensions import refresh_details
+from jobs.loading import apps_asked_in_run
 from jobs.reviews import load_review_observations
 
 
@@ -316,31 +321,6 @@ def unsold_games(cursor, appids):
     return frozenset(row[0] for row in cursor.fetchall())
 
 
-def rotation_in_run(cursor, run_id, exclude):
-    """The rotated games a past run fetched summaries for (reprocessing)."""
-    # The app ID is a request parameter (GetAppReviews, since v1.2.2) or
-    # the last part of the endpoint (.../appreviews/<appid>, before).
-    cursor.execute(
-        f"""
-        SELECT COALESCE(
-                   JSON_UNQUOTE(JSON_EXTRACT(request_params, '$.appid')),
-                   SUBSTRING_INDEX(endpoint, '/', -1)
-               )
-        FROM raw_api_responses
-        WHERE run_id = %s AND source = 'steam_review_summary'
-          AND {NOT_RETRIED_SQL}
-        ORDER BY response_id
-        """,
-        (run_id,)
-    )
-    rotated = []
-
-    for (value,) in cursor.fetchall():
-        if str(value).isdigit() and int(value) not in exclude:
-            rotated.append(int(value))
-
-    return rotated
-
 class ReviewsStopped(Exception):
     """The main thread failed; the review worker stops before its next
     request instead of finishing the slice."""
@@ -402,7 +382,6 @@ def fetch_summaries_on_worker(ctx, rotation, stop, unsold=frozenset()):
 def run_refresh(ctx):
     ctx.cursor.execute("SELECT COUNT(*) FROM games")
     catalog_size = ctx.cursor.fetchall()[0][0]
-    tracked = set(get_tracked_appids())
     details_days = get_details_refresh_days()
     reviews_days = get_reviews_refresh_days()
     overdue = (
@@ -428,13 +407,15 @@ def run_refresh(ctx):
         )
     ctx.warn(*lag_warnings(plan, details_days, reviews_days))
 
-    # Tracked apps get their summary from reviews_daily every day.
     if ctx.replay:
-        rotation = rotation_in_run(ctx.cursor, ctx.run_id, tracked)
+        rotation = apps_asked_in_run(
+            ctx.cursor, ctx.run_id, SOURCE_REVIEW_SUMMARY
+        )
     else:
+        # Tracked apps get their summary from reviews_daily every day.
         rotation = select_review_rotation(
             ctx.cursor,
-            tracked,
+            get_tracked_appids(),
             reviews_count,
             ctx.now_fn(),
             get_reviews_refresh_days(),

@@ -346,6 +346,33 @@ class RawLayerIntegrationTests(IntegrationTestCase):
         self.assertEqual(self.loaded_rows(runs), before)
         self.assertTrue(self.run_lock_is_free("reviews_daily"))
 
+    def test_reprocessing_ignores_later_changes_to_the_tracked_games(self):
+        runs = self.run_pipeline()
+        before = self.loaded_rows(runs)
+
+        # 620 and 427520 (off the SteamSpy page) removed, 570 added.
+        with patch.dict(os.environ, {"STEAM_TRACKED_APPIDS": "730,570"}):
+            for run_id in runs.values():
+                reprocess_run(run_id)
+
+        self.assertEqual(self.loaded_rows(runs), before)
+
+    @patch.dict(os.environ, {"REVIEW_SUMMARIES_PER_RUN": "5"})
+    def test_reprocessing_keeps_a_rotated_game_that_is_tracked_now(self):
+        self.run_job("catalog_daily")
+        run_id = self.run_job("refresh_hourly", {
+            "steam_review_summary:570": review_summary(800, 200)})
+
+        with patch.dict(os.environ,
+                        {"STEAM_TRACKED_APPIDS": TRACKED_APPIDS + ",570"}):
+            reprocess_run(run_id)
+
+        self.assertEqual(
+            self.query("SELECT appid, total_reviews FROM review_observations"
+                       " WHERE run_id = %s", (run_id,)),
+            [{"appid": 570, "total_reviews": 1000}])
+        self.assertIsNone(self.run_row(run_id)["warning_message"])
+
     def test_reprocessing_needs_stored_raw_responses(self):
         catalog_run = self.execute(
             "INSERT INTO pipeline_runs (job_name, started_at, finished_at,"

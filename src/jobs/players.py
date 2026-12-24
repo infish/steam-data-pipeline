@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from api.steam_api import (
     ENRICHMENT_ERRORS,
+    SOURCE_CURRENT_PLAYERS,
     get_most_played,
     get_player_measurements,
     get_store_event,
@@ -12,9 +13,10 @@ from api.steam_api import (
 from config import (
     get_catalog_from_valve_charts,
     get_player_hourly_retention_days,
+    get_tracked_appids,
 )
 from jobs.base import Job
-from jobs.loading import ensure_games, known_appids
+from jobs.loading import apps_asked_in_run, ensure_games, known_appids
 
 
 # The same event name seen again within this many days is the same event; the
@@ -186,9 +188,14 @@ def delete_expired_observations(cursor, retention_days, now):
 
 
 def run_players(ctx):
+    tracked = (
+        apps_asked_in_run(ctx.cursor, ctx.run_id, SOURCE_CURRENT_PLAYERS)
+        if ctx.replay else get_tracked_appids()
+    )
+
     with ctx.step("fetch_players"):
         measurements, warnings = get_player_measurements(
-            ctx.session, ctx.store
+            ctx.session, ctx.store, tracked
         )
 
     ctx.warn(*warnings)

@@ -190,9 +190,10 @@ The run's responses are replayed through the same parsing and loading code
 as the original run, in one transaction that first deletes the run's loaded
 rows, so running it twice gives the same result. Only successful runs made
 after the raw landing layer existed can be reprocessed, and only while their
-payload bodies are within `RAW_RETENTION_DAYS`. Reprocessing uses the current
-configuration; a request the original run did not make fails like an
-unreachable API and becomes a warning.
+payload bodies are within `RAW_RETENTION_DAYS`. The tracked games come from the
+run's own requests, so later changes to `STEAM_TRACKED_APPIDS` do not matter;
+other settings are today's. A request the original run did not make fails like
+an unreachable API and becomes a warning.
 
 If the rebuild would lose a game's row, for example because the pipeline no
 longer uses the address the run asked, the command refuses: it names the
