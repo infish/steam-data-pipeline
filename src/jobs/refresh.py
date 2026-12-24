@@ -507,17 +507,11 @@ def run_refresh(ctx):
     )
 
 
-def clear_refresh_run(cursor, run_id):
-    # Store details and tags are upserts; replaying re-applies them.
-    cursor.execute(
-        "DELETE FROM review_observations WHERE run_id = %s", (run_id,)
-    )
-
-
 REFRESH_JOB = Job(
     name="refresh_hourly",
     body=run_refresh,
-    clear_run=clear_refresh_run,
+    # Store details and tags are upserts; replaying re-applies them.
+    run_tables=("review_observations",),
     # The run's load time, from its review summaries or from the details
     # rows it still owns (later refreshes overwrite details rows).
     load_time_sql=(

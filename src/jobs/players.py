@@ -303,17 +303,10 @@ def run_players(ctx):
             )
 
 
-def clear_players_run(cursor, run_id):
-    cursor.execute(
-        "DELETE FROM player_observations WHERE run_id = %s",
-        (run_id,)
-    )
-
-
 PLAYERS_JOB = Job(
     name="players_hourly",
     body=run_players,
-    clear_run=clear_players_run,
+    run_tables=("player_observations",),
     load_time_sql=(
         "SELECT MIN(collected_at) FROM player_observations WHERE run_id = %s"
     )

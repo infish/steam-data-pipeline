@@ -6,7 +6,8 @@
 The run's raw_api_responses are replayed through the same collection,
 parsing and loading code as the original run's job, inside one transaction
 that first deletes the run's loaded rows. Running it twice gives the same
-result.
+result. If a game that had a row would end up without one, the command fails
+and nothing changes.
 Requests the original run did not make (for example after STEAM_TRACKED_APPIDS
 changed) fail like an unreachable API and become warnings.
 
@@ -37,11 +38,52 @@ logging.basicConfig(
     format="%(asctime)s - %(levelname)s - %(message)s"
 )
 
+# A refused run's error names at most this many games per table.
+LISTED_APPS_LIMIT = 10
+
 
 def find_load_time(cursor, job, run_id, finished_at):
     """The original load timestamp, so rebuilt rows match the originals."""
     cursor.execute(job.load_time_sql, (run_id,))
     return cursor.fetchall()[0][0] or finished_at
+
+
+def loaded_apps(cursor, job, run_id):
+    """The games the run has a row for, per table of the job."""
+    apps = {}
+
+    for table in job.run_tables:
+        cursor.execute(
+            f"SELECT appid FROM {table} WHERE run_id = %s", (run_id,)
+        )
+        apps[table] = {row[0] for row in cursor.fetchall()}
+
+    return apps
+
+
+def refuse_lost_rows(run_id, before, after):
+    """Raise when a game that had a row before the rebuild has none after."""
+    losses = []
+
+    for table, appids in before.items():
+        lost = sorted(appids - after[table])
+
+        if not lost:
+            continue
+
+        listed = ", ".join(str(appid) for appid in lost[:LISTED_APPS_LIMIT])
+        more = len(lost) - LISTED_APPS_LIMIT
+        losses.append(
+            f"{table}: apps {listed}"
+            + (f" and {more} more" if more > 0 else "")
+        )
+
+    if losses:
+        raise ValueError(
+            f"Run {run_id} was not changed: rebuilding it would lose rows"
+            f" ({'; '.join(losses)}). Its stored responses no longer match"
+            " what the pipeline asks for."
+        )
 
 
 def reprocess_run(run_id):
@@ -96,7 +138,12 @@ def reprocess_run(run_id):
             )
 
         loaded_at = find_load_time(cursor, job, run_id, finished_at)
-        job.clear_run(cursor, run_id)
+        before = loaded_apps(cursor, job, run_id)
+
+        for table in job.run_tables:
+            cursor.execute(
+                f"DELETE FROM {table} WHERE run_id = %s", (run_id,)
+            )
 
         ctx = RunContext(
             connection=connection,
@@ -109,6 +156,7 @@ def reprocess_run(run_id):
             replay=True
         )
         job.body(ctx)
+        refuse_lost_rows(run_id, before, loaded_apps(cursor, job, run_id))
         update_run_results(
             cursor,
             run_id,

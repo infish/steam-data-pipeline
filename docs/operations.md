@@ -194,6 +194,10 @@ payload bodies are within `RAW_RETENTION_DAYS`. Reprocessing uses the current
 configuration; a request the original run did not make fails like an
 unreachable API and becomes a warning.
 
+If the rebuild would lose a game's row, for example because the pipeline no
+longer uses the address the run asked, the command refuses: it names the
+games, and the run's rows, counters and warnings stay as they were.
+
 ## View logs
 
 ```bash

@@ -11,7 +11,7 @@ from unittest.mock import patch
 from urllib3.util.retry import RequestHistory
 
 from database.mysql_database import get_connection
-from ingest.raw_store import read_payload
+from ingest.raw_store import read_payload, request_hash
 from ingest.replay import FixtureSession, route_for
 from jobs.base import utc_now
 from reprocess import reprocess_run
@@ -315,6 +315,36 @@ class RawLayerIntegrationTests(IntegrationTestCase):
         self.assertEqual(after_second, before)
         # Reprocessing reads the landing layer; it writes nothing to it.
         self.assertEqual(self.count("raw_api_responses"), raw_count)
+
+    def test_a_redo_that_would_lose_rows_changes_nothing(self):
+        runs = self.run_pipeline()
+
+        # As if the run had asked an address the pipeline no longer uses
+        # (the Store's appreviews, dropped in v1.2.2).
+        for row in self.raw_rows(runs["reviews_daily"]):
+            if row["source"] != "steam_review_summary":
+                continue
+
+            appid = json.loads(row["request_params"])["appid"]
+            endpoint = f"https://store.steampowered.com/appreviews/{appid}"
+            self.execute(
+                "UPDATE raw_api_responses SET endpoint = %s,"
+                " request_params = '{}', request_params_hash = %s"
+                " WHERE response_id = %s",
+                (endpoint, request_hash(endpoint, {}), row["response_id"])
+            )
+
+        before = self.loaded_rows(runs)
+
+        with patch.dict(os.environ, {"STEAM_TRACKED_APPIDS": TRACKED_APPIDS}):
+            with self.assertRaisesRegex(
+                ValueError,
+                r"was not changed.*review_observations: apps 620, 730"
+            ):
+                reprocess_run(runs["reviews_daily"])
+
+        self.assertEqual(self.loaded_rows(runs), before)
+        self.assertTrue(self.run_lock_is_free("reviews_daily"))
 
     def test_reprocessing_needs_stored_raw_responses(self):
         catalog_run = self.execute(

@@ -89,17 +89,12 @@ def run_reviews(ctx):
     )
 
 
-def clear_reviews_run(cursor, run_id):
-    # Rollups and events are upserts keyed by period and gid; replaying the
-    # run re-applies them without duplicates.
-    for table in ("review_observations", "review_reconciliation"):
-        cursor.execute(f"DELETE FROM {table} WHERE run_id = %s", (run_id,))
-
-
 REVIEWS_JOB = Job(
     name="reviews_daily",
     body=run_reviews,
-    clear_run=clear_reviews_run,
+    # Rollups and events are upserts keyed by period and gid; replaying the
+    # run re-applies them without duplicates.
+    run_tables=("review_observations", "review_reconciliation"),
     load_time_sql=(
         "SELECT MIN(collected_at) FROM review_observations WHERE run_id = %s"
     ),

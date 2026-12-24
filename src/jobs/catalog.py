@@ -410,17 +410,10 @@ def purge_expired_payloads(ctx):
         )
 
 
-def clear_catalog_run(cursor, run_id):
-    cursor.execute(
-        "DELETE FROM game_metric_snapshots WHERE run_id = %s",
-        (run_id,)
-    )
-
-
 CATALOG_JOB = Job(
     name="catalog_daily",
     body=run_catalog,
-    clear_run=clear_catalog_run,
+    run_tables=("game_metric_snapshots",),
     load_time_sql=(
         "SELECT MIN(snapshot_time) FROM game_metric_snapshots"
         " WHERE run_id = %s"

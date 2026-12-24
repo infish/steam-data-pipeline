@@ -2,6 +2,14 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## Unreleased
+
+### Fixed
+
+- Reprocessing an old run can no longer silently delete good data. If the
+  rebuild would leave a game without the row it had, the command now stops
+  with an error that names the games, and nothing changes.
+
 ## v1.7.2 — 2026-12-23
 
 ### Added
