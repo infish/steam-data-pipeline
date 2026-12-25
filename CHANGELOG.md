@@ -22,7 +22,7 @@ This file records user-visible changes to the Steam data pipeline.
 - A run that could not count every game that was due says so in a warning, and
   the games it missed go first the next day.
 - A daily check, `player_coverage`, shows whether enough games were counted
-  the day before: a warning below 95%, a failure below 80%. The 500 most
+  the day before: a warning below 97%, a failure below 80%. The 500 most
   reviewed games are judged separately as well.
 - The Request budget tab shows player counts on their own line.
 - New settings: `PLAYER_COUNTS_HOURLY_GAMES` (default 500, 0 switches it off),

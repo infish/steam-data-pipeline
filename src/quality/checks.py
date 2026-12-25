@@ -96,7 +96,8 @@ VOLUME_MIN_HISTORY_DAYS = 3
 # Share of the games known before a UTC day that were counted in their fixed
 # hour that day. Judged separately for the most reviewed games, because a gap
 # there matters more and hardly moves the share of the whole catalog.
-PLAYER_COVERAGE_WARN_PERCENT = 95
+# One lost hour is about 4% of the games, so 95 would let it pass.
+PLAYER_COVERAGE_WARN_PERCENT = 97
 PLAYER_COVERAGE_FAIL_PERCENT = 80
 PLAYER_COVERAGE_TOP_GAMES = 500
 

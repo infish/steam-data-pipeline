@@ -411,12 +411,12 @@ class PlayerCoverageTests(IntegrationTestCase):
         self.add_readings(games[:79])
         self.assertEqual(self.coverage()[self.ALL]["status"], "fail")
 
-        self.add_readings(games[79:94])
+        self.add_readings(games[79:96])
         result = self.coverage()[self.ALL]
         self.assertEqual(result["status"], "warn")
-        self.assertEqual(result["observed_value"], "94.0% (94 of 100 games)")
+        self.assertEqual(result["observed_value"], "96.0% (96 of 100 games)")
 
-        self.add_readings(games[94:95])
+        self.add_readings(games[96:97])
         self.assertEqual(self.coverage()[self.ALL]["status"], "pass")
 
     def test_a_gap_among_the_most_reviewed_games_fails_that_target(self):

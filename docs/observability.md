@@ -86,15 +86,15 @@ run hides that; this result stays for the day.
 | `all games` | every game known before that day |
 | `500 most reviewed games` | the 500 of them with the most Steam reviews |
 
-Below 95% is a `warn`, below 80% a `fail`. The two targets are judged
+Below 97% is a `warn`, below 80% a `fail`. The two targets are judged
 separately, because a gap among the most reviewed games matters most and
 hardly moves the share of the whole catalog. Games whose latest answer by the
 end of that day was a 404 (Valve has no count) are left out.
 
 - Like volume, a day is judged **once**, by the first run after midnight UTC.
-- One lost hour is about 4% of the catalog, so on its own it can still pass
-  (about 95.8%). The observed value shows it, for example "95.8% (9,390 of
-  9,800 games)".
+- One lost hour is about 4% of the catalog (about 95.8% is left), so the
+  warning level is above that. The observed value shows the share, for example
+  "95.8% (9,390 of 9,800 games)".
 - When `PLAYER_COUNTS_DAILY` is switched on, the day before and the first,
   partial day fail once each. Nothing is judged while it is off.
 
