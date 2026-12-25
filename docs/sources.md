@@ -58,7 +58,8 @@ pipeline plans around; Phase 12 turns them into a per-job request budget.
 | Web API `IUserReviewsService/GetAppReviews` (keyless) | 250 requests per 5 min | unpublished ("a lower rate limit" without a key, 429 when exceeded); a live probe on 2026-10-23 ran 144, 201, 251 and 301 per 5 minutes without refusal or slowdown |
 | Store `appreviews` (switched off 2026-10-22) | — | was tested to 300 per 5 minutes on 2026-10-20 |
 | Store `appreviewhistogram`, front page | shares the Store budget | undocumented; assumed |
-| Valve Web API (`api.steampowered.com`) | keep modest, no key used | no published keyless limit |
+| Valve Web API (`api.steampowered.com`), lists and news | keep modest, no key used | no published keyless limit |
+| Web API `GetNumberOfCurrentPlayers` (keyless) | 250 requests per 5 min (one per 1.2 s) | no published keyless limit; the pace that works for `GetAppReviews`. 40 games asked at about one per 0.8 s on 2026-12-25 were all answered |
 
 All responses in the recording took under 0.3 s.
 
@@ -182,6 +183,11 @@ Fixture: `top_concurrent/all.json`.
 
 - URL: `https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/?appid=<appid>`
 - Fields used: `response.player_count`, `response.result` (must be `1`).
+- Used by `players_hourly` for tracked games outside the top 100, and by
+  `player_counts_hourly` for the rest of the catalog
+  ([ADR 8](adr/0008-direct-player-counts.md)). Paced at 1.2 s there.
+- A removed game answers 0, a game Valve has no count for answers HTTP 404.
+- Its stored answers are deleted completely after `RAW_RETENTION_DAYS`.
 
 Timestamps: none; the pipeline uses collection time.
 

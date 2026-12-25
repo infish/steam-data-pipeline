@@ -12,6 +12,7 @@ the number of app IDs in `STEAM_TRACKED_APPIDS` (default 3).
 | | | Valve current players | tracked apps outside the top 100 (≤ 3) | ≤ 72 |
 | | | Valve most played (daily peak) | 1 | 24 |
 | | | Steam front page (HTML, about 1.3 MB before compression) | 1 | 24 |
+| `player_counts_hourly` | 24 | Valve current players | the 500 hourly games plus the games whose fixed hour it is (≈ 390 at 9,800 games), without those the top-100 list just counted; at most 900 | ≤ 21,300 |
 | `catalog_daily` | 1 | SteamSpy `request=all` | `STEAMSPY_PAGES` (5) every `STEAMSPY_PAGE_INTERVAL_DAYS` (7) | ≈ 0.7 |
 | | | SteamSpy `request=appdetails` | tracked apps off the catalog pages (≤ 3), on page days | ≤ 3 |
 | | | Steam Store price batch | catalog games ÷ 200 (≈ 26 at 5,000 games) | ≈ 26 |
@@ -27,7 +28,8 @@ the number of app IDs in `STEAM_TRACKED_APPIDS` (default 3).
 
 | Source | Requests per day | Peak rate | Limit used for planning | Headroom |
 | --- | --- | --- | --- | --- |
-| Valve Web API (top concurrent, current players, most played, news) | ≤ 123 | ≤ 5 per hourly run | keep modest; no published keyless limit | n/a |
+| Valve Web API (top concurrent, most played, news) | 51 | 2 per hourly run | keep modest; no published keyless limit | n/a |
+| Valve player counts (`GetNumberOfCurrentPlayers`) | ≈ 21,300 at 9,800 games (plus ≤ 72 for tracked games) | at most 1 per 1.2 s (paced) | no published keyless limit; the pace that works for review summaries on the same server | with everything else about 31,000 of the 100,000 a day in Valve's API terms (ADR 8) |
 | SteamSpy `request=all` | 5 per week (6 when a page needs its second try) | 1 per 60 s (paced) | 1 per 60 s | ample |
 | SteamSpy other requests | ≈ 210 on average | at most 1 per 1.1 s (paced) | 1 per s | the interval is 10% above the limit |
 | Steam Store (`api/appdetails`, price batches, `appreviewhistogram`, front page) | ≈ 794 at 5,000 games | at most 1 per 2.1 s (paced) | 150 per 5 min | every run stays under 143 per 5 minutes by its pacing, and the scheduler runs one job at a time |
@@ -86,6 +88,7 @@ the jobs after it (the scheduler runs one job at a time):
   the API is up and does not count.
 - **Each job has a time limit** (`Job.time_limit_minutes`): `refresh_hourly`
   20 minutes (it starts at :37 and the next players run is at :07),
+  `player_counts_hourly` 20 (it starts at :10, and 900 requests take 18),
   `catalog_daily` 25, `reviews_daily` 15. Past it, a run makes no new
   requests, loads what it has and succeeds with a warning.
   `players_hourly`, with a handful of requests, has none.

@@ -17,19 +17,21 @@ import json
 import statistics
 from datetime import timedelta
 
+from api.steam_api import SOURCE_CURRENT_PLAYERS, STEAM_CURRENT_PLAYERS_URL
 from config import (
     get_details_refresh_days,
+    get_player_counts_daily,
     get_steamspy_page_interval_days,
     get_steamspy_pages,
 )
-from ingest.raw_store import read_payload
+from ingest.raw_store import read_payload, request_hash
 from jobs.timing import no_step
 
 
 # Expected interval between successful fetches, in hours. Freshness fails at
 # 1.5 times the interval. Sources fetched only on demand are not listed:
-# valve_current_players (tracked games outside the top 100) and
-# steamspy_appdetails (backfill and tag refreshes). Nor is steam_front_page:
+# valve_current_players (games due that hour outside the top 100; see
+# player_coverage) and steamspy_appdetails (backfill and tag refreshes). Nor is steam_front_page:
 # it only decorates the dashboard, and a failed read is a run warning.
 EXPECTED_INTERVAL_HOURS = {
     "valve_top_concurrent": 1,
@@ -90,6 +92,13 @@ VOLUME_TOLERANCE_PERCENT = 30
 # passes (see schema_drift_checks).
 SCHEMA_DRIFT_ANSWERS = 20
 VOLUME_MIN_HISTORY_DAYS = 3
+
+# Share of the games known before a UTC day that were counted in their fixed
+# hour that day. Judged separately for the most reviewed games, because a gap
+# there matters more and hardly moves the share of the whole catalog.
+PLAYER_COVERAGE_WARN_PERCENT = 95
+PLAYER_COVERAGE_FAIL_PERCENT = 80
+PLAYER_COVERAGE_TOP_GAMES = 500
 
 # SteamSpy fields compared between the last two catalog snapshots.
 SNAPSHOT_FIELDS = (
@@ -463,15 +472,15 @@ def evaluate_volume(table, day, counts, job=None):
     )
 
 
-def volume_checked(cursor, table, day):
-    """Whether an earlier run already judged this table's day."""
+def day_checked(cursor, check_name, target, day):
+    """Whether an earlier run already judged this target's day."""
     cursor.execute(
         """
         SELECT 1 FROM data_quality_results
-        WHERE check_name = 'volume' AND target = %s AND details = %s
+        WHERE check_name = %s AND target = %s AND details = %s
         LIMIT 1
         """,
-        (table, f"UTC day {day.isoformat()}")
+        (check_name, target, f"UTC day {day.isoformat()}")
     )
     return bool(cursor.fetchall())
 
@@ -485,8 +494,8 @@ def volume_checks(cursor, now, job_name=None):
     results = []
 
     for table, (column, owner) in VOLUME_TABLES.items():
-        if not runs_after(owner, job_name) or volume_checked(
-            cursor, table, day
+        if not runs_after(owner, job_name) or day_checked(
+            cursor, "volume", table, day
         ):
             continue
 
@@ -504,6 +513,116 @@ def volume_checks(cursor, now, job_name=None):
 
         if checked is not None:
             results.append(checked)
+
+    return results
+
+
+# ---- Player coverage -------------------------------------------------------
+
+def evaluate_player_coverage(target, day, covered, expected):
+    """Judge how many of the expected games have a scheduled reading."""
+    if covered * 100 < expected * PLAYER_COVERAGE_FAIL_PERCENT:
+        status = "fail"
+    elif covered * 100 < expected * PLAYER_COVERAGE_WARN_PERCENT:
+        status = "warn"
+    else:
+        status = "pass"
+
+    # Rounded down, so a share just below a limit never reads as the limit.
+    percent = covered * 1000 // expected / 10
+    return result(
+        "player_coverage", target, status,
+        f"{percent}% ({covered:,} of {expected:,} games)",
+        f"warn below {PLAYER_COVERAGE_WARN_PERCENT}%, fail below"
+        f" {PLAYER_COVERAGE_FAIL_PERCENT}% of games counted in their fixed"
+        " hour",
+        f"UTC day {day.isoformat()}", "player_counts_hourly"
+    )
+
+
+def games_without_a_count(cursor, appids, before):
+    """The given games whose latest answer before then was a 404: Valve has
+    no player count for them."""
+    if not appids:
+        return set()
+
+    hashes = {
+        request_hash(STEAM_CURRENT_PLAYERS_URL, {"appid": appid}): appid
+        for appid in appids
+    }
+    cursor.execute(
+        f"""
+        SELECT request_params_hash
+        FROM raw_api_responses
+        WHERE source = %s
+          AND request_params_hash IN ({", ".join(["%s"] * len(hashes))})
+          AND fetched_at < %s
+          AND http_status IN (200, 404)
+        GROUP BY request_params_hash
+        HAVING MAX(IF(http_status = 404, fetched_at, NULL))
+            = MAX(fetched_at)
+        """,
+        (SOURCE_CURRENT_PLAYERS, *hashes, before)
+    )
+    return {hashes[row[0]] for row in cursor.fetchall()}
+
+
+def player_coverage_checks(cursor, now, job_name=None):
+    """Whether the last complete UTC day has a scheduled reading for enough
+    of the games known before it.
+
+    A run that was cut short warns by itself, but the next good run hides
+    that from the dashboard; this result stays for the day. Like volume, a
+    day is judged once.
+    """
+    day = now.date() - timedelta(days=1)
+
+    if (
+        not runs_after("player_counts_hourly", job_name)
+        or not get_player_counts_daily()
+        or day_checked(cursor, "player_coverage", "all games", day)
+    ):
+        return []
+
+    # Most reviewed first, by each game's latest review summary.
+    cursor.execute(
+        """
+        SELECT games.appid, daily.scheduled_players IS NOT NULL
+        FROM games
+        LEFT JOIN player_daily AS daily
+            ON daily.appid = games.appid AND daily.observation_date = %s
+        WHERE games.first_seen_at < %s
+        ORDER BY COALESCE((
+            SELECT reviews.total_reviews
+            FROM review_observations AS reviews
+            WHERE reviews.appid = games.appid
+            ORDER BY reviews.collected_at DESC
+            LIMIT 1
+        ), 0) DESC, games.appid
+        """,
+        (day, day)
+    )
+    games = cursor.fetchall()
+    no_count = games_without_a_count(
+        cursor,
+        [appid for appid, covered in games if not covered],
+        day + timedelta(days=1)
+    )
+    results = []
+
+    for target, group in (
+        ("all games", games),
+        (f"{PLAYER_COVERAGE_TOP_GAMES} most reviewed games",
+         games[:PLAYER_COVERAGE_TOP_GAMES]),
+    ):
+        expected = [
+            covered for appid, covered in group if appid not in no_count
+        ]
+
+        if expected:
+            results.append(evaluate_player_coverage(
+                target, day, sum(expected), len(expected)
+            ))
 
     return results
 
@@ -912,6 +1031,7 @@ def run_quality_checks(connection, now, job_name=None, step=no_step):
 
         with step("volume"):
             results += volume_checks(cursor, now, job_name)
+            results += player_coverage_checks(cursor, now, job_name)
 
         with step("staleness"):
             results += staleness_checks(cursor, now, job_name)

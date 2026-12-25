@@ -160,8 +160,10 @@ row that holds the body. A long run of duplicates is therefore a cheap,
 built-in sign of a stale source.
 
 Bodies older than `RAW_RETENTION_DAYS` (default 30) are removed at the end of
-each catalog run; metadata rows are kept forever. A body that a newer duplicate
-still points to is kept until that duplicate is old enough too.
+each catalog run; metadata rows are kept forever. The exception is
+`valve_current_players`, about 21,300 requests a day: its rows are deleted
+completely at that age (ADR 8). A body or row that a newer duplicate still
+points to is kept until that duplicate is old enough too.
 
 ## `pipeline_runs`
 

@@ -21,6 +21,10 @@ This file records user-visible changes to the Steam data pipeline.
   requests cost.
 - A run that could not count every game that was due says so in a warning, and
   the games it missed go first the next day.
+- A daily check, `player_coverage`, shows whether enough games were counted
+  the day before: a warning below 95%, a failure below 80%. The 500 most
+  reviewed games are judged separately as well.
+- The Request budget tab shows player counts on their own line.
 - New settings: `PLAYER_COUNTS_HOURLY_GAMES` (default 500, 0 switches it off),
   `PLAYER_COUNTS_EXPLORE_GAMES` (default 50), `PLAYER_COUNTS_DAILY` (default
   true) and `JOB_PLAYER_COUNTS_MINUTE` (default 10).
@@ -36,6 +40,9 @@ This file records user-visible changes to the Steam data pipeline.
 - Day and week changes compare a full day only with a full day. Changes that
   involve a partly measured day are now empty.
 - The usual peak hour uses the last 28 days instead of 90.
+- The log of player-count requests is deleted after `RAW_RETENTION_DAYS` (30),
+  because it would grow by about 7 million rows a year. The counts themselves
+  are kept as before, and so is the log of every other request.
 
 ### Fixed
 

@@ -7,14 +7,15 @@ Usage (against an empty, migrated database whose name ends in "_test"):
         python scripts/scale_test.py --pages 5 --hours 24
 
 It simulates `--hours` hours of the schedule: the daily catalog job first,
-then players_hourly and refresh_hourly every hour and reviews_daily once,
-against SyntheticSession (src/ingest/synthetic.py) with every API pause
-switched off. What it measures is the pipeline's own work (parsing, MySQL,
+then players_hourly, player_counts_hourly and refresh_hourly every hour and
+reviews_daily once, against SyntheticSession (src/ingest/synthetic.py) with
+every API pause switched off. What it measures is the pipeline's own work (parsing, MySQL,
 marts, checks) at that size; the API pauses are added as an estimate from
 the request counts. Results go to stdout as Markdown (docs/scale.md).
 """
 
 import argparse
+import calendar
 import os
 import sys
 import time
@@ -87,6 +88,12 @@ def api_seconds(run_id, job_name):
         (run_id,)
     ):
         api = SOURCE_API.get(row["source"])
+
+        # The few lookups of players_hourly are not paced.
+        if (row["source"] == "valve_current_players"
+                and job_name == "player_counts_hourly"):
+            api = "players"
+
         seconds = row["n"] * API_INTERVALS[api] if api else 0
 
         if api == "reviews":
@@ -121,6 +128,9 @@ def main(argv=None):
         "STEAMSPY_PAGE_INTERVAL_DAYS": "7",
         "CATALOG_FROM_VALVE_CHARTS": "true",
         "STEAM_TRACKED_APPIDS": "10,20,30",
+        "PLAYER_COUNTS_HOURLY_GAMES": "500",
+        "PLAYER_COUNTS_EXPLORE_GAMES": "50",
+        "PLAYER_COUNTS_DAILY": "true",
     })
     session = SyntheticSession(pages=args.pages)
     start = datetime(2026, 10, 1, 20, 0)
@@ -134,7 +144,9 @@ def main(argv=None):
 
     for hour in range(args.hours):
         moment = start + timedelta(hours=hour, minutes=7)
+        session.chart_measured_at = calendar.timegm(moment.timetuple())
         record("players_hourly", moment)
+        record("player_counts_hourly", moment + timedelta(minutes=3))
         record("refresh_hourly", moment + timedelta(minutes=30))
 
         if hour == 0:

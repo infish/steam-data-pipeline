@@ -11,7 +11,7 @@ from unittest.mock import patch
 from urllib3.util.retry import RequestHistory
 
 from database.mysql_database import get_connection
-from ingest.raw_store import read_payload, request_hash
+from ingest.raw_store import RawStore, read_payload, request_hash
 from ingest.replay import FixtureSession, route_for
 from jobs.base import utc_now
 from reprocess import reprocess_run
@@ -432,8 +432,8 @@ class RawLayerIntegrationTests(IntegrationTestCase):
             {
                 "steamspy_appdetails": 3,
                 "store_appdetails": 4,
+                # No valve_current_players: their rows are deleted instead.
                 "valve_top_concurrent": 1,
-                "valve_current_players": 2,
                 "valve_most_played": 1,
                 "steam_front_page": 1,
                 "steam_review_summary": 3,
@@ -459,6 +459,52 @@ class RawLayerIntegrationTests(IntegrationTestCase):
         for row in self.raw_rows(new_players):
             self.assertIsNotNone(row["payload"])
             self.assertIsNone(row["is_duplicate_of"])
+
+    def store_responses(self, *responses):
+        """Record (source, appid, body, days ago) answers in this order;
+        return their response IDs."""
+        connection = get_connection()
+
+        try:
+            return [
+                RawStore(
+                    connection, None,
+                    lambda days=days: utc_now() - timedelta(days=days)
+                ).record(
+                    source, f"https://api.test/{source}", {"appid": appid},
+                    SimpleNamespace(content=body, status_code=200)
+                )
+                for source, appid, body, days in responses
+            ]
+        finally:
+            connection.close()
+
+    @patch("ingest.raw_store.DELETE_BATCH", 1)
+    def test_old_player_requests_are_deleted(self):
+        players = "valve_current_players"
+        reviews = "steam_review_summary"
+        (
+            old, old_repeat, needed, middle_repeat, recent_repeat, old_review
+        ) = self.store_responses(
+            (players, 10, b"ten", 40),
+            (players, 10, b"ten", 39),
+            (players, 20, b"twenty", 40),
+            (players, 20, b"twenty", 35),
+            (players, 20, b"twenty", 5),
+            (reviews, 10, b"review", 40),
+        )
+
+        self.run_job("catalog_daily")
+
+        kept = {
+            row["response_id"]: row for row in self.raw_rows()
+            if row["response_id"] <= old_review
+        }
+        self.assertEqual(set(kept), {needed, recent_repeat, old_review})
+        self.assertEqual(self.read(needed), b"twenty")
+        self.assertEqual(self.read(recent_repeat), b"twenty")
+        # Other sources lose the body only.
+        self.assertIsNotNone(kept[old_review]["payload_purged_at"])
 
 
 if __name__ == "__main__":

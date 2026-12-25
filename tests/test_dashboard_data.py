@@ -228,6 +228,19 @@ class RequestBudgetTests(unittest.TestCase):
 
         self.assertEqual(len(sources), len(set(sources)))
 
+    def test_player_counts_have_their_own_budget(self):
+        # Counting every game once a day would hide the handful of other
+        # Web API requests in one line.
+        budgets = {
+            source: entry
+            for entry in REQUEST_BUDGET for source in entry["sources"]
+        }
+
+        players = budgets["valve_current_players"]
+        self.assertEqual(players["sources"], ("valve_current_players",))
+        self.assertEqual(players["planned"], 21_300)
+        self.assertEqual(budgets["steam_news"]["planned"], 51)
+
     def test_paced_rates_fit_the_window_limits(self):
         # A paced API never exceeds 300 s / interval requests per window.
         limits = {

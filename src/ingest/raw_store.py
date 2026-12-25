@@ -8,6 +8,8 @@ from datetime import timedelta
 
 
 COMPRESSION_LEVEL = 6
+# Rows per DELETE statement (delete_expired_player_requests).
+DELETE_BATCH = 10_000
 
 # error_message of a row recording an attempt the HTTP session retried
 # (since v1.3.0). Such a row counts as a request, but it is not the answer:
@@ -236,3 +238,47 @@ def purge_raw_payloads(cursor, retention_days, now):
         (cutoff, now, cutoff)
     )
     return cursor.rowcount
+
+
+def delete_expired_player_requests(cursor, retention_days, now):
+    """Delete whole player-count rows older than the retention window.
+
+    Other sources keep their metadata forever; one request per game per
+    count would add about 7 million rows a year (ADR 8). An original that a
+    repeat inside the window still needs stays until that repeat is old
+    enough too. Returns the number of rows deleted.
+    """
+    cutoff = now - timedelta(days=retention_days)
+    # Read first, then delete by primary key: a DELETE that searched for the
+    # rows itself would lock every row it looked at.
+    cursor.execute(
+        """
+        SELECT response_id, is_duplicate_of IS NOT NULL
+        FROM raw_api_responses
+        WHERE source = 'valve_current_players' AND fetched_at < %s
+        """,
+        (cutoff,)
+    )
+    expired = cursor.fetchall()
+    # Repeats go first, because they point to their originals.
+    repeats = [row[0] for row in expired if row[1]]
+    originals = [row[0] for row in expired if not row[1]]
+    deleted = 0
+
+    for response_ids in (repeats, originals):
+        for start in range(0, len(response_ids), DELETE_BATCH):
+            batch = response_ids[start:start + DELETE_BATCH]
+            cursor.execute(
+                f"""
+                DELETE raw
+                FROM raw_api_responses AS raw
+                LEFT JOIN raw_api_responses AS newer
+                    ON newer.is_duplicate_of = raw.response_id
+                WHERE raw.response_id IN ({", ".join(["%s"] * len(batch))})
+                  AND newer.response_id IS NULL
+                """,
+                batch
+            )
+            deleted += cursor.rowcount
+
+    return deleted

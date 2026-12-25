@@ -67,7 +67,7 @@ Collection settings use these defaults:
 | `STEAMSPY_PAGES` | `5` | SteamSpy catalog pages of 1,000 games, from `STEAMSPY_PAGE` on, one per minute |
 | `STEAM_TRACKED_APPIDS` | `730,427520,620` | App IDs enriched with reviews and direct player fallback |
 | `PIPELINE_MAX_REJECTED_PERCENT` | `5` | Fail the run if more than this % of SteamSpy rows fail validation |
-| `RAW_RETENTION_DAYS` | `30` | Days to keep raw response bodies; metadata is kept forever |
+| `RAW_RETENTION_DAYS` | `30` | Days to keep raw response bodies; metadata is kept forever, except for player-count requests, which are deleted completely |
 | `DETAILS_REFRESH_DAYS` | `7` | `refresh_hourly` refreshes every catalog game's Store details within this many days (fractions allowed; 0 switches it off) |
 | `REVIEWS_REFRESH_DAYS` | `1` | Same for Steam review summaries: `1` gives every game a daily review time series |
 | `QUIET_REVIEWS_REFRESH_DAYS` | `3` | Games whose last two review summaries had the same total are refreshed this often instead; `0` treats every game as active |
