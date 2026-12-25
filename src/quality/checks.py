@@ -198,6 +198,15 @@ INVARIANTS = [
                       AND observation_count >= 1)""",
     ),
     (
+        # The reading in the game's fixed hour is one of the day's counts;
+        # a day without one (NULL) is not a violation.
+        "scheduled_reading_in_range", "player_daily", "fail",
+        "players_hourly",
+        """SELECT COUNT(*) FROM player_daily
+           WHERE scheduled_players < min_players
+              OR scheduled_players > peak_players""",
+    ),
+    (
         "recent_leaderboard_day", "most_played_daily", "warn",
         "players_hourly",
         """SELECT IF(MAX(rollup_date) IS NULL, 0,

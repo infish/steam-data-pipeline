@@ -44,6 +44,7 @@ flowchart LR
     impact["mart_event_impact"]
 
     player_daily --> trends
+    player_daily --> peak_hours
     player_daily --> engagement
     player_daily --> impact
     player_obs --> peak_hours
@@ -72,7 +73,7 @@ flowchart LR
 | Mart | Built from | Fed by job(s) | API sources |
 | --- | --- | --- | --- |
 | `mart_player_trends` | `player_daily`, `games` | `players_hourly` | Valve top-100 chart, Valve current players |
-| `mart_player_peak_hours` | `player_observations`, `games` | `players_hourly` | Valve top-100 chart, Valve current players |
+| `mart_player_peak_hours` | `player_observations`, `player_daily`, `games` | `players_hourly` | Valve top-100 chart, Valve current players |
 | `mart_review_trends` | `review_observations`, `review_rollups`, `games` | `reviews_daily` (and `backfill`) | Steam review summary, Steam review histogram |
 | `mart_price_status` | `game_price_summary` view over `game_price_history`, `games` | `catalog_daily` | Store price batch |
 | `mart_genre_summary` | `game_genres`, `genres`, `game_details`, `review_observations`, `games`, `player_observations` | `catalog_daily`, `reviews_daily`, `players_hourly` | Store app details, Steam review summary, Valve top-100 chart |

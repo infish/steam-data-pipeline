@@ -1,5 +1,6 @@
 import calendar
 import unittest
+import zlib
 from datetime import date, datetime, timedelta
 
 from jobs.base import utc_now
@@ -18,6 +19,11 @@ def chart_at(measured_at, players):
             }
         }
     }
+
+
+def fixed_hour(appid):
+    """The game's scheduled UTC hour, CRC32(appid) % 24 in SQL."""
+    return zlib.crc32(str(appid).encode()) % 24
 
 
 class PlayersJobIntegrationTests(IntegrationTestCase):
@@ -66,6 +72,46 @@ class PlayersJobIntegrationTests(IntegrationTestCase):
         self.assertEqual(sorted(days), [date(2026, 10, 1), date(2026, 10, 2)])
         self.assertEqual(days[date(2026, 10, 1)]["observation_count"], 3)
         self.assertEqual(days[date(2026, 10, 2)]["peak_players"], 50)
+
+    def test_a_count_outside_the_fixed_hour_changes_the_peak_not_the_scheduled_reading(
+        self
+    ):
+        hour = datetime(2026, 10, 1, fixed_hour(730), 7)
+        other = hour.replace(hour=(fixed_hour(730) + 5) % 24)
+        self.run_players_at(hour, 1000)
+        self.run_players_at(other, 2500)
+
+        (row,) = self.daily(730).values()
+        self.assertEqual(row["peak_players"], 2500)
+        self.assertEqual(row["scheduled_players"], 1000)
+        self.assertEqual(row["measured_hours"], 2)
+
+    def test_a_scheduled_zero_counts_and_a_missing_hour_stays_empty(self):
+        hour = datetime(2026, 10, 1, fixed_hour(730), 7)
+        self.run_players_at(hour, 0)
+        self.run_players_at(
+            datetime(2026, 10, 2, (fixed_hour(730) + 1) % 24, 7), 300
+        )
+
+        days = self.daily(730)
+        self.assertEqual(days[date(2026, 10, 1)]["scheduled_players"], 0)
+        self.assertIsNone(days[date(2026, 10, 2)]["scheduled_players"])
+
+    def test_two_counts_in_an_hour_are_one_measured_hour(self):
+        hour = datetime(2026, 10, 1, fixed_hour(730))
+        self.run_players_at(hour.replace(minute=40), 200)
+        # A later run with an older measurement is not the latest count.
+        self.run_players_at(hour.replace(minute=10), 100)
+
+        (row,) = self.daily(730).values()
+        self.assertEqual(row["observation_count"], 2)
+        self.assertEqual(row["measured_hours"], 1)
+        self.assertEqual(row["scheduled_players"], 200)
+
+        # The same measurement time: the later run wins.
+        self.run_players_at(hour.replace(minute=40), 250)
+        (row,) = self.daily(730).values()
+        self.assertEqual(row["scheduled_players"], 250)
 
     def test_old_hourly_rows_are_deleted_but_their_rollups_kept(self):
         long_ago = utc_now() - timedelta(days=100)

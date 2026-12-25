@@ -13,6 +13,7 @@ MART_TESTS = {
             "avg_players_7d": (0, None),
             "volatility_7d_pct": (0, None),
             "days_in_top100": (0, None),
+            "measured_hours": (0, 24),
         },
     },
     "mart_player_peak_hours": {

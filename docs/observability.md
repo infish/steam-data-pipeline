@@ -153,6 +153,7 @@ for every `CREATE TABLE` in migrations V5 and later.
 | Check | Target | Status on violation | Runs after |
 | --- | --- | --- | --- |
 | `consistent_daily_rollup`: min ≤ average ≤ peak, at least one observation | `player_daily` | fail | `players_hourly` |
+| `scheduled_reading_in_range`: the reading in the game's fixed hour lies between the day's minimum and peak | `player_daily` | fail | `players_hourly` |
 | `recent_leaderboard_day`: newest leaderboard day at most 2 days old | `most_played_daily` | warn | `players_hourly` |
 | `one_running_event`: at most one event without an end | `store_events` | fail | `players_hourly` |
 | `catalog_games_have_developers` / `_publishers` | `game_developers`, `game_publishers` | fail | `catalog_daily` |

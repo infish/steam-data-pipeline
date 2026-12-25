@@ -50,42 +50,83 @@ def load_player_observations(cursor, observations, run_id, collected_at):
 
 
 def rebuild_player_daily(cursor, run_id, updated_at):
-    """Recompute player_daily for the (game, UTC day) pairs of this run."""
+    """Recompute player_daily for the (game, UTC day) pairs of this run.
+
+    measured_hours counts the distinct UTC hours with a count, so two counts
+    in one hour are one. scheduled_players is the latest count in the game's
+    fixed hour, CRC32(appid) % 24, and NULL without one: no other hour
+    replaces it. Migration V17 filled older days by the same rules.
+    """
     cursor.execute(
         """
         INSERT INTO player_daily (
             appid, observation_date, peak_players, avg_players,
-            min_players, observation_count, best_rank, updated_at
+            min_players, observation_count, measured_hours,
+            scheduled_players, best_rank, updated_at
         )
         SELECT * FROM (
             SELECT
-                obs.appid,
-                DATE(COALESCE(obs.source_measured_at, obs.collected_at))
-                    AS observation_date,
-                MAX(obs.current_players) AS peak_players,
-                AVG(obs.current_players) AS avg_players,
-                MIN(obs.current_players) AS min_players,
+                appid,
+                observation_date,
+                MAX(current_players) AS peak_players,
+                AVG(current_players) AS avg_players,
+                MIN(current_players) AS min_players,
                 COUNT(*) AS observation_count,
-                MIN(obs.player_rank) AS best_rank,
+                COUNT(DISTINCT utc_hour) AS measured_hours,
+                MAX(IF(
+                    utc_hour = CRC32(appid) % 24 AND newest_in_hour = 1,
+                    current_players, NULL
+                )) AS scheduled_players,
+                MIN(player_rank) AS best_rank,
                 %s AS updated_at
-            FROM player_observations AS obs
-            JOIN (
-                SELECT DISTINCT
-                    appid,
-                    DATE(COALESCE(source_measured_at, collected_at)) AS day
-                FROM player_observations
-                WHERE run_id = %s
-            ) AS affected
-                ON affected.appid = obs.appid
-               AND affected.day
-                   = DATE(COALESCE(obs.source_measured_at, obs.collected_at))
-            GROUP BY obs.appid, observation_date
+            FROM (
+                SELECT
+                    obs.appid,
+                    affected.day AS observation_date,
+                    HOUR(COALESCE(obs.source_measured_at, obs.collected_at))
+                        AS utc_hour,
+                    obs.current_players,
+                    obs.player_rank,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY
+                            obs.appid,
+                            affected.day,
+                            HOUR(COALESCE(
+                                obs.source_measured_at, obs.collected_at
+                            ))
+                        ORDER BY
+                            COALESCE(
+                                obs.source_measured_at, obs.collected_at
+                            ) DESC,
+                            obs.run_id DESC
+                    ) AS newest_in_hour
+                FROM (
+                    SELECT DISTINCT
+                        appid,
+                        DATE(COALESCE(source_measured_at, collected_at))
+                            AS day
+                    FROM player_observations
+                    WHERE run_id = %s
+                ) AS affected
+                -- Counts are collected after they are measured, so earlier
+                -- rows cannot belong to the day. This keeps the read to a few
+                -- days per game (one day of slack for clock differences).
+                JOIN player_observations AS obs
+                    ON obs.appid = affected.appid
+                   AND obs.collected_at >= affected.day - INTERVAL 1 DAY
+                   AND DATE(COALESCE(
+                           obs.source_measured_at, obs.collected_at
+                       )) = affected.day
+            ) AS measured
+            GROUP BY appid, observation_date
         ) AS rollup
         ON DUPLICATE KEY UPDATE
             peak_players = rollup.peak_players,
             avg_players = rollup.avg_players,
             min_players = rollup.min_players,
             observation_count = rollup.observation_count,
+            measured_hours = rollup.measured_hours,
+            scheduled_players = rollup.scheduled_players,
             best_rank = rollup.best_rank,
             updated_at = rollup.updated_at
         """,

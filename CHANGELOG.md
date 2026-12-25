@@ -4,6 +4,18 @@ This file records user-visible changes to the Steam data pipeline.
 
 ## Unreleased
 
+### Changed
+
+- The player summary tables rebuild only recent days after each job, so they
+  stay fast as more games are counted. After the update, the first run
+  rebuilds them once in full.
+- The 7-day average and volatility use only days with counts in at least 20
+  different hours. A partly measured day reads too high, so it no longer
+  counts. A game without a full day in the last week has no 7-day average.
+- Day and week changes compare a full day only with a full day. Changes that
+  involve a partly measured day are now empty.
+- The usual peak hour uses the last 28 days instead of 90.
+
 ### Fixed
 
 - Reprocessing an old run can no longer silently delete good data. If the
@@ -12,6 +24,8 @@ This file records user-visible changes to the Steam data pipeline.
 - Reprocessing a run uses the tracked games that run asked for, not today's
   `STEAM_TRACKED_APPIDS`. Games added or removed since no longer cost it rows
   or add a false warning.
+- A day on which Valve's top-100 list could not be read no longer looks as if
+  every game left the top 100.
 
 ## v1.7.2 — 2026-12-23
 

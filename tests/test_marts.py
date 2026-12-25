@@ -27,7 +27,7 @@ class SplitStatementsTests(unittest.TestCase):
 
 
 # Marts over ever-growing history, rebuilt incrementally (docs/marts.md).
-INCREMENTAL_MARTS = {"mart_review_trends"}
+INCREMENTAL_MARTS = {"mart_player_trends", "mart_review_trends"}
 
 
 class TransformFileTests(unittest.TestCase):

@@ -281,6 +281,27 @@ class QualityIntegrationTests(IntegrationTestCase):
         self.assertEqual(self.count("games"), games)
         self.assertEqual(self.run_row(run_id)["status"], "SUCCESS")
 
+    def test_a_scheduled_reading_outside_the_days_range_fails(self):
+        self.run_job("catalog_daily", now_fn=at(NOW))
+        # 40 cannot be one of a day's counts between 10 and 30; a day
+        # without a scheduled reading is fine.
+        for appid, scheduled in ((730, 40), (620, 30), (570, None)):
+            self.execute(
+                "INSERT INTO player_daily (appid, observation_date,"
+                " peak_players, avg_players, min_players, observation_count,"
+                " scheduled_players, updated_at)"
+                " VALUES (%s, '2026-10-01', 30, 20, 10, 2, %s, %s)",
+                (appid, scheduled, NOW)
+            )
+
+        run_id = self.run_job("players_hourly", chart(NOW), now_fn=at(NOW))
+
+        (invariant,) = self.results(
+            run_id, "scheduled_reading_in_range"
+        ).values()
+        self.assertEqual(invariant["status"], "fail")
+        self.assertEqual(invariant["observed_value"], "1")
+
 
 if __name__ == "__main__":
     unittest.main()

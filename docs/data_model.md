@@ -81,7 +81,9 @@ Collected by the hourly `players_hourly` job:
   `source` (`top100` or `direct`). Rows older than
   `PLAYER_HOURLY_RETENTION_DAYS` (default 90) are deleted.
 - `player_daily`: per game and UTC day, the peak, average and minimum players,
-  the number of observations and the best rank. The days touched by each run
+  the number of observations, the distinct UTC hours with a count
+  (`measured_hours`), the count in the game's fixed hour
+  (`scheduled_players`) and the best rank. The days touched by each run
   are recomputed after it; rollups are kept forever.
 - `most_played_daily`: Valve's daily-peak leaderboard (top 100 by peak
   players, with last week's rank) for the previous complete UTC day. It is not
