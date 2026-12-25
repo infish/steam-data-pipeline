@@ -17,9 +17,9 @@ A failed test adds a run warning, and every result is stored in
 All marts refresh **after every job**, so the hourly players job keeps them
 at most an hour old. Each transform file starts with the same notes as below.
 
-`mart_review_trends` is the one mart over ever-growing history (every game's
-daily review summary, with no retention), so since v1.3.0 it is rebuilt
-incrementally: the days from two days before the newest observation, plus
+Two marts cover ever-growing history, so they are rebuilt incrementally.
+`mart_review_trends` (every game's daily review summary, with no retention)
+has been since v1.3.0: the days from two days before the newest observation, plus
 every day of the tracked apps, whose 30-day histogram share can change for
 earlier days. Older rows of other games cannot change, because a new
 observation always lands on the current day. Reprocessing sets
@@ -29,10 +29,18 @@ older rows take its current name (v1.3.1), found with one primary-key lookup
 per game. An integration test checks that six days of incremental builds,
 with a rename among them, equal a full rebuild row for row.
 
+`mart_player_trends` works the same way: each build replaces the newest day
+and the two days before it, and reads 9 days further back for the 7-day
+values. The running count of top-100 days continues from each game's last row
+before the rebuilt days. If earlier builds failed, it starts from the mart's
+own newest day, so no day is left out. An empty mart, reprocessing, and rows
+from before migration V17 rebuild everything. An integration test compares it
+with a full rebuild as well.
+
 | Mart | Grain | Sources |
 | --- | --- | --- |
 | `mart_player_trends` | game × UTC day | `player_daily`, `games` |
-| `mart_player_peak_hours` | game | `player_observations`, `games` |
+| `mart_player_peak_hours` | game | `player_observations`, `player_daily`, `games` |
 | `mart_review_trends` | game × UTC day | `review_observations`, `review_rollups`, `games` |
 | `mart_price_status` | game × Store country | `game_price_summary` (over `game_price_history`), `games` |
 | `mart_genre_summary` | Store genre | `game_genres`, `genres`, `game_details`, `current_game_metrics`, `player_observations`, `games` |
@@ -45,13 +53,28 @@ with a rename among them, equal a full rebuild row for row.
 
 **`mart_player_trends`**: per game and UTC day, the daily peak and average
 players, the 7-day rolling average (calendar days, `RANGE` frame),
-day-over-day and week-over-week change of the peak (against the calendar day
-1 or 7 days earlier; NULL when that day has no data), the best top-100 rank
+day-over-day and week-over-week change (against the calendar day 1 or 7 days
+earlier), the best top-100 rank
 and its change (positive = moved up), whether the game was in the top 100
 that day, the running count of top-100 days, entries into and exits from the
 top 100, and 7-day volatility (coefficient of variation of the daily average,
-in percent). Entries and exits are flagged only when the neighbouring day was
-collected, so gaps in collection are not mistaken for movement.
+in percent). Entries and exits are flagged only when the chart was collected
+on the neighbouring day, so gaps in collection are not mistaken for movement.
+
+How completely a day was measured decides what it is used for. Hours are
+distinct UTC hours with a count (`measured_hours`):
+
+| Day | Measured hours | 7-day average and volatility | Compared by |
+| --- | --- | --- | --- |
+| full | at least 20 | used | its peak, with another full day |
+| scheduled-only (`scheduled_only`) | 1, the game's fixed hour | not used | its scheduled reading, with another scheduled-only day |
+| partial | anything else | not used | nothing: the change is NULL |
+
+The fixed hour is `CRC32(appid) % 24`, and `scheduled_players` is the latest
+count in it. The 7-day average is NULL without a full day in the window, and
+volatility needs two. A game that moves between hourly and once a day
+therefore does not look like a climb or a fall. Days whose hourly rows were
+already deleted when `measured_hours` was added have 0 and count as partial.
 
 **`mart_player_peak_hours`**: the typical hour of the daily peak in Prague
 time. For each Prague-local day with at least 12 hourly observations, the
@@ -59,8 +82,9 @@ hour with the highest player count is taken (Valve's source time when known,
 otherwise collection time); the typical hour is the most frequent one,
 earliest on ties. MySQL has no time-zone tables in this deployment, so Prague
 time is derived from the EU rule: UTC+2 from 01:00 UTC on the last Sunday of
-March until 01:00 UTC on the last Sunday of October, UTC+1 otherwise. Limited
-to the hourly retention window (`PLAYER_HOURLY_RETENTION_DAYS`).
+March until 01:00 UTC on the last Sunday of October, UTC+1 otherwise. It uses
+the last 28 days, and only games with a UTC day of at least 12 measured hours
+in that time.
 
 ## Reviews
 
@@ -116,6 +140,7 @@ snapshot only, never as a time series.
 **`mart_event_impact`**: per developer patch-notes post (Steam's
 `patchnotes` tag on the developer's own announcements), the average daily
 players in the 7 UTC days before the event day and the 7 days after it (the
-event day itself excluded), how many days had data in each window, and the
-percentage change. This is a **correlation, not proof of cause**: sales,
-seasons and other news overlap with updates.
+event day itself excluded), how many full days each window has, and the
+percentage change. Only days with counts in at least 20 hours count; days
+whose hourly counts were deleted before that was recorded do not. This is a
+**correlation, not proof of cause**: sales, seasons and other news overlap with updates.

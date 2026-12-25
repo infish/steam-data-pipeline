@@ -329,3 +329,48 @@ row. Rows outside the window cannot change, because a new observation always
 lands on the current day; reprocessing, which can change any day, rebuilds
 in full.
 
+## 9. Player summaries ready for the whole catalog (unreleased)
+
+**Found** while planning player counts for every game: with about 9,800 games
+counted instead of about 100, the player steps would take over a minute after
+every job. `mart_player_trends` was rebuilt over the whole history and
+`mart_player_peak_hours` over all 90 days of hourly rows. The benchmark also
+showed that the `daily_rollup` step of a players run read every stored hourly
+row of the run's games to recompute one day.
+
+**Changed:**
+
+- `mart_player_trends` is rebuilt incrementally: the newest day and the two
+  days before it (see [`marts.md`](marts.md)). Reprocessing rebuilds it in
+  full, and so does the first build after migration V17.
+- `mart_player_peak_hours` reads the last 28 days, and only games with a day
+  of 12 or more measured hours in that time.
+- `mart_engagement` finds each game's latest day through the primary key
+  instead of ranking the whole history.
+- `daily_rollup` reads a game's rows only from the day before the one it
+  recomputes, through the existing `(appid, collected_at)` index.
+
+**Measured** (throwaway MySQL 8.0 with default settings; synthetic data: 9,800
+games over 90 days, 500 of them counted hourly and the rest once a day,
+1,917,000 hourly rows and 882,000 daily rows). Before is the second build in a
+row, after is the third; the rollup is the second of two runs:
+
+| Step | Before | After |
+| --- | ---: | ---: |
+| `mart_player_trends` | 34.8 s | 5.8 s (−83%) |
+| `mart_player_peak_hours` | 25.4 s | 5.0 s (−80%) |
+| `mart_engagement` | 0.9 s | 0.9 s |
+| `daily_rollup` of a run with about 900 games | 20.5 s | 0.3 s (−98%) |
+
+A full build of `mart_player_trends` on this data took 71.1 s and the
+migration 28.9 s. Both happen once, before most of this data exists.
+`mart_engagement` gained nothing at 90 days; its lookup keeps the cost from
+growing with the history.
+
+**Why it is safe:** on this data the old and the new `mart_player_trends` have
+the same 882,000 rows, with equal peaks, averages, ranks and top-100 flags on
+every row, and equal 7-day values and changes on full days. Integration tests
+check that an incremental build, with a changed day and a rename, equals a
+full rebuild row for row, and that days missed by failed builds are filled in.
+Recomputing 3,440 daily rows after the migration gave the values the migration
+had filled in.

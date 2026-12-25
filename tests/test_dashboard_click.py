@@ -49,7 +49,13 @@ class GamesWorthOpeningTests(unittest.TestCase):
         self.assertEqual(self.games((10, 9, 0), (730, 14, 1)), [730])
 
     def test_too_little_data_everywhere_gives_any_game_with_players(self):
-        self.assertEqual(self.games((10, 1, 1), (620, 0, 0)), [10, 620])
+        self.assertEqual(self.games((10, 1, 1), (620, 2, 0)), [10, 620])
+
+    def test_games_counted_once_a_day_are_the_last_choice(self):
+        # recent_days counts days with 12 or more measured hours, so a game
+        # with one count a day has none.
+        self.assertEqual(self.games((10, 0, 1), (620, 3, 0)), [620])
+        self.assertEqual(self.games((10, 0, 1)), [10])
 
     def test_no_player_data_gives_the_first_known_game(self):
         self.assertEqual(self.games(), [10])

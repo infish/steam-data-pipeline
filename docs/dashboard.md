@@ -73,8 +73,8 @@ meaning and nothing where it is decoration.
 
 | Page | Shows |
 | --- | --- |
-| Overview | a banner naming what is overdue or needs attention (hidden when all is well), with a link to Pipeline; when players were last measured; players right now (Valve) with the change since the previous hour, games in the catalog, games with Store details and their share of the catalog, sources fresh; most played now; biggest week-over-week moves (only games with a daily peak of at least 2,000 players a week earlier); "Show exact values" tables under both charts; clicking a game's name, bar or table row opens it on Game detail; links to the other pages |
-| Game detail | the chosen game is in the web address (`?appid=730`), so a game's page can be bookmarked or shared; opened without a game, it picks a random one with recent player data; the game's Steam art behind the page, fading out as you scroll; when the game's players and reviews were last measured; Store attributes and SteamSpy tags; daily peak, average and 7-day average players with patch-notes markers and a "Show exact values" table (last 14 UTC days); top-100 rank; hourly players and the hour the game is usually busiest; review sentiment drift and monthly review history; price history as a step chart |
+| Overview | a banner naming what is overdue or needs attention (hidden when all is well), with a link to Pipeline; when players were last measured; players right now (Valve) with the change since the previous hour, games in the catalog, games with Store details and their share of the catalog, sources fresh; most played now; biggest week-over-week moves on the newest completed UTC day (only games counted every hour, with a daily peak of at least 2,000 players a week earlier); "Show exact values" tables under both charts; clicking a game's name, bar or table row opens it on Game detail; links to the other pages |
+| Game detail | the chosen game is in the web address (`?appid=730`), so a game's page can be bookmarked or shared; opened without a game, it picks a random one with recent hourly player data; the game's Steam art behind the page, fading out as you scroll; when the game's players and reviews were last measured; Store attributes and SteamSpy tags; daily peak, average and 7-day average players, or one line for a game counted once a day (see below), with patch-notes markers and a "Show exact values" table (last 14 UTC days); top-100 rank; hourly players and the hour the game is usually busiest (hourly games only); review sentiment drift and monthly review history; price history as a step chart |
 | Market explorer | genre and tag summaries, release-year groups, free versus paid |
 | Trends | Steam activity (players in the top-100 games hour by hour, a typical week as a weekday-by-hour heatmap, the hour each game usually peaks); top-100 climbers, fallers and newcomers; the share of games on sale each day (with a "Show exact values" table) and the deepest discounts at the last price check, with the day each price was first seen; review mood (recent reviews against the lifetime share); players in the week after an update |
 | Pipeline | a "Needs attention" list first (failed jobs with the failed step and error, late jobs, overdue or never-fetched sources, failing checks, run warnings; "Nothing needs attention." when all is well); jobs healthy, sources fresh, checks failing and the busiest Store window at a glance; tabs for run history and durations per job, where each job's latest run spent its time (steps, rate-limit waiting, requests) and run time by phase over 14 days, a red box under the steps naming the step that failed with the full error, freshness per source (failing first, friendly source names), checks not passing now, SteamSpy staleness and raw duplicate rates, request budget used versus planned |
@@ -93,10 +93,20 @@ Behaviour shared by all pages:
 - Query results are cached for 5 minutes, so a finished run can take up to
   5 minutes to appear. The Explorer's "Run example" button always queries
   the database directly.
-- Series built per run or per day have one point per run or day, and a run
-  or day without data leaves a gap instead of a line drawn across it.
+- Series have one point per hour or day, and an hour or day without data
+  leaves a gap instead of a line drawn across it. Two jobs count players, so
+  an hour with two counts shows the newest.
 - Valve player points use Valve's source time when available, otherwise the
-  collection time, otherwise the run's finish time.
+  collection time.
+- **Partly measured days are not shown as full ones.** A day's average, and
+  its part in the 7-day average, needs counts in at least 20 different UTC
+  hours; otherwise only the peak is shown. Today is never a full day until
+  late in the UTC day, so changes against a week earlier use the newest day
+  that has one and name it.
+- **Games counted once a day** (at least 4 of the latest 7 days with data have
+  only the count at the game's fixed hour) get one line, "Players", with that
+  count. It shows the trend, not the peak. They have no hourly chart and no
+  7-day average. A single day among the hourly games does not change this.
 - Games are selected by app ID and shown as `name (appid)`, so two games with
   the same name stay distinct.
 

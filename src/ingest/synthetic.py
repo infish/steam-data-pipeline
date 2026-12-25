@@ -49,6 +49,9 @@ class SyntheticSession(FixtureSession):
         super().__init__(overrides)
         self.pages = pages
         self.chart_extra = chart_extra
+        # When Valve's top-100 list was measured (Unix time). A simulation
+        # moves it along with its clock.
+        self.chart_measured_at = 1_760_000_000
 
     def catalog(self):
         return [
@@ -219,7 +222,7 @@ class SyntheticSession(FixtureSession):
 
     def _valve_top_concurrent(self, key):
         return {"response": {
-            "last_update": 1_760_000_000,
+            "last_update": self.chart_measured_at,
             "ranks": [
                 {"rank": rank, "appid": appid,
                  "concurrent_in_game": 1_000_000 // rank}

@@ -15,17 +15,6 @@ INSERT INTO mart_engagement (
     rough_peak_to_owners_pct, average_playtime_minutes,
     median_playtime_minutes, rough_playtime_skew, snapshot_time
 )
-WITH latest_day AS (
-    SELECT
-        appid,
-        observation_date,
-        peak_players,
-        ROW_NUMBER() OVER (
-            PARTITION BY appid
-            ORDER BY observation_date DESC
-        ) AS position
-    FROM player_daily
-)
 SELECT
     games.appid,
     games.name,
@@ -44,8 +33,15 @@ SELECT
         2
     ),
     snapshot.snapshot_time
-FROM latest_day
-JOIN games ON games.appid = latest_day.appid
+FROM games
+-- Each game's latest day through the primary key (appid, observation_date),
+-- so the cost does not grow with the history.
+JOIN player_daily AS latest_day
+    ON latest_day.appid = games.appid
+   AND latest_day.observation_date = (
+       SELECT MAX(newest.observation_date)
+       FROM player_daily AS newest
+       WHERE newest.appid = games.appid
+   )
 LEFT JOIN current_game_metrics AS snapshot
-    ON snapshot.appid = latest_day.appid
-WHERE latest_day.position = 1;
+    ON snapshot.appid = games.appid;

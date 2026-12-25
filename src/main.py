@@ -1,6 +1,6 @@
 """Run pipeline jobs once.
 
-    python src/main.py                    # catalog_daily, players_hourly, reviews_daily
+    python src/main.py                    # every job, in order
     python src/main.py players_hourly     # one job
 """
 

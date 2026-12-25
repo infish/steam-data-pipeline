@@ -1,8 +1,14 @@
 import calendar
+import json
 import os
 import unittest
 from datetime import datetime, timedelta
 from unittest.mock import patch
+
+from api.steam_api import STEAM_CURRENT_PLAYERS_URL
+from database.mysql_database import get_connection
+from ingest.raw_store import request_hash
+from quality.checks import player_coverage_checks
 
 from .base import CANNED_RESPONSES, IntegrationTestCase
 
@@ -280,6 +286,201 @@ class QualityIntegrationTests(IntegrationTestCase):
         self.assertEqual(kept["n"], 1)
         self.assertEqual(self.count("games"), games)
         self.assertEqual(self.run_row(run_id)["status"], "SUCCESS")
+
+    def test_a_scheduled_reading_outside_the_days_range_fails(self):
+        self.run_job("catalog_daily", now_fn=at(NOW))
+        # 40 cannot be one of a day's counts between 10 and 30; a day
+        # without a scheduled reading is fine.
+        for appid, scheduled in ((730, 40), (620, 30), (570, None)):
+            self.execute(
+                "INSERT INTO player_daily (appid, observation_date,"
+                " peak_players, avg_players, min_players, observation_count,"
+                " scheduled_players, updated_at)"
+                " VALUES (%s, '2026-10-01', 30, 20, 10, 2, %s, %s)",
+                (appid, scheduled, NOW)
+            )
+
+        run_id = self.run_job("players_hourly", chart(NOW), now_fn=at(NOW))
+
+        (invariant,) = self.results(
+            run_id, "scheduled_reading_in_range"
+        ).values()
+        self.assertEqual(invariant["status"], "fail")
+        self.assertEqual(invariant["observed_value"], "1")
+
+    def test_a_ranked_hourly_game_without_a_score_fails(self):
+        self.run_job("catalog_daily", now_fn=at(NOW))
+        # Only the second row is wrong: a chart game has no score, a core
+        # game must have one.
+        for appid, group, score, days in (
+            (730, "core", 10, 7),
+            (620, "core", None, 0),
+            (570, "chart", None, 0),
+        ):
+            self.execute(
+                "INSERT INTO player_hourly_roster (roster_date, appid,"
+                " roster_group, score, coverage_days, created_at)"
+                " VALUES (%s, %s, %s, %s, %s, %s)",
+                (NOW.date(), appid, group, score, days, NOW)
+            )
+
+        run_id = self.run_job("player_counts_hourly", now_fn=at(NOW))
+
+        (invariant,) = self.results(
+            run_id, "ranked_hourly_games_have_a_score"
+        ).values()
+        self.assertEqual(invariant["status"], "fail")
+        self.assertEqual(invariant["observed_value"], "1")
+
+
+@patch.dict(os.environ, {"PLAYER_COUNTS_DAILY": "true"})
+class PlayerCoverageTests(IntegrationTestCase):
+    """The player_coverage check judges YESTERDAY's scheduled readings."""
+
+    YESTERDAY = NOW.date() - timedelta(days=1)
+    ALL = "all games"
+    TOP = "500 most reviewed games"
+
+    def add_games(self, appids, first_seen=NOW - timedelta(days=30)):
+        self.insert_many(
+            "INSERT INTO games (appid, name, first_seen_at, last_seen_at)"
+            " VALUES (%s, 'Game', %s, %s)",
+            [(appid, first_seen, first_seen) for appid in appids]
+        )
+
+    def add_readings(self, appids, players=5):
+        """A day with a count; players None: none in the fixed hour."""
+        self.insert_many(
+            "INSERT INTO player_daily (appid, observation_date,"
+            " peak_players, avg_players, min_players, observation_count,"
+            " scheduled_players, updated_at)"
+            " VALUES (%s, %s, 5, 5, 5, 1, %s, %s)",
+            [(appid, self.YESTERDAY, players, NOW) for appid in appids]
+        )
+
+    def add_reviews(self, appids):
+        run_id = self.execute(
+            "INSERT INTO pipeline_runs (job_name, started_at, status)"
+            " VALUES ('refresh_hourly', %s, 'SUCCESS')", (NOW,)
+        )
+        self.insert_many(
+            "INSERT INTO review_observations (run_id, appid, collected_at,"
+            " positive_reviews, negative_reviews, total_reviews)"
+            " VALUES (%s, %s, %s, 100, 0, 100)",
+            [(run_id, appid, NOW) for appid in appids]
+        )
+
+    def add_answer(self, appid, status, moment):
+        params = {"appid": appid}
+        self.execute(
+            "INSERT INTO raw_api_responses (source, endpoint,"
+            " request_params, request_params_hash, http_status, fetched_at)"
+            " VALUES ('valve_current_players', %s, %s, %s, %s, %s)",
+            (STEAM_CURRENT_PLAYERS_URL, json.dumps(params),
+             request_hash(STEAM_CURRENT_PLAYERS_URL, params), status, moment)
+        )
+
+    def insert_many(self, sql, rows):
+        connection = get_connection()
+
+        try:
+            connection.cursor().executemany(sql, rows)
+            connection.commit()
+        finally:
+            connection.close()
+
+    def coverage(self):
+        connection = get_connection()
+
+        try:
+            return {
+                row["target"]: row for row in player_coverage_checks(
+                    connection.cursor(), NOW, "player_counts_hourly"
+                )
+            }
+        finally:
+            connection.close()
+
+    def test_the_share_of_games_with_a_reading_decides_the_status(self):
+        games = range(1, 101)
+        self.add_games(games)
+        # A game first seen during the day is not expected to have one.
+        self.add_games([500], first_seen=NOW - timedelta(hours=5))
+        # Counted that day, but not in its fixed hour.
+        self.add_readings([100], players=None)
+        self.add_readings(games[:79])
+        self.assertEqual(self.coverage()[self.ALL]["status"], "fail")
+
+        self.add_readings(games[79:96])
+        result = self.coverage()[self.ALL]
+        self.assertEqual(result["status"], "warn")
+        self.assertEqual(result["observed_value"], "96.0% (96 of 100 games)")
+
+        self.add_readings(games[96:97])
+        self.assertEqual(self.coverage()[self.ALL]["status"], "pass")
+
+    def test_a_gap_among_the_most_reviewed_games_fails_that_target(self):
+        reviewed = range(10_001, 10_501)
+        self.add_games(range(1, 5001))
+        self.add_games(reviewed)
+        self.add_reviews(reviewed)
+        self.add_readings(range(1, 5001))
+        self.add_readings(reviewed[:390])
+
+        coverage = self.coverage()
+
+        self.assertEqual(coverage[self.ALL]["status"], "pass")
+        self.assertEqual(coverage[self.TOP]["status"], "fail")
+        self.assertEqual(
+            coverage[self.TOP]["observed_value"], "78.0% (390 of 500 games)"
+        )
+
+    def test_games_valve_has_no_count_for_are_left_out(self):
+        self.add_games(range(1, 11))
+        self.add_readings(range(1, 9))
+        # 9: no count, latest answer. 10: it had none before, but answered
+        # since, so its missing reading is a gap.
+        self.add_answer(9, 200, NOW - timedelta(days=3))
+        self.add_answer(9, 404, NOW - timedelta(days=2))
+        self.add_answer(10, 404, NOW - timedelta(days=3))
+        self.add_answer(10, 200, NOW - timedelta(days=2))
+        # Refusals are not answers.
+        self.add_answer(9, 429, NOW - timedelta(days=1))
+
+        self.assertEqual(
+            self.coverage()[self.ALL]["observed_value"],
+            "88.8% (8 of 9 games)"
+        )
+
+    def test_a_day_is_judged_once_by_the_job_that_counts(self):
+        self.add_games([730])
+        results = [
+            self.query(
+                "SELECT target, status, details FROM data_quality_results"
+                " WHERE run_id = %s AND check_name = 'player_coverage'"
+                " ORDER BY target",
+                (self.run_job(job, now_fn=at(NOW)),)
+            )
+            for job in ("players_hourly", "player_counts_hourly",
+                        "player_counts_hourly")
+        ]
+
+        details = f"UTC day {self.YESTERDAY.isoformat()}"
+        self.assertEqual(results, [
+            [],
+            [{"target": target, "status": "fail", "details": details}
+             for target in (self.TOP, self.ALL)],
+            [],
+        ])
+
+    def test_daily_counts_switched_off_give_no_result(self):
+        self.add_games([730])
+
+        with patch.dict(os.environ, {"PLAYER_COUNTS_DAILY": "false"}):
+            self.assertEqual(self.coverage(), {})
+
+    def test_an_empty_catalog_gives_no_result(self):
+        self.assertEqual(self.coverage(), {})
 
 
 if __name__ == "__main__":

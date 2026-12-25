@@ -14,7 +14,8 @@ Run it against an empty, migrated database whose name ends in `_test`:
 PYTHONPATH=src MYSQL_HOST=... MYSQL_DATABASE=steam_pipeline_test MYSQL_USER=... MYSQL_PASSWORD=... python scripts/scale_test.py --pages 5 --hours 24
 ```
 
-Measured on 2026-10-17 on a laptop, with MySQL 8.0 in Docker.
+Measured on 2026-10-17 on a laptop, with MySQL 8.0 in Docker, unless a section
+says otherwise.
 
 ## Summary
 
@@ -42,6 +43,8 @@ Measured on 2026-10-17 on a laptop, with MySQL 8.0 in Docker.
 - The largest processing step, `review_summaries`, is about 13 ms per
   summary, mostly the raw landing layer's insert and commit, against 1.2 s
   of pacing per review request.
+- **With player counts for every game (ADR 8),** a run at 10,000 games makes
+  about 800 requests, 16 minutes live, and 2.3 s of processing.
 - Two review-history reconciliation warnings in the 20,000-game run come
   from the synthetic data: its histograms and summaries are independent
   random numbers, so they disagree, and the check reports that as designed.
@@ -130,6 +133,69 @@ Measured on 2026-10-20. Before the mart fix the same run took 1,267.3 s of
 processing in `players_hourly` (slowest run 64.3 s) and 1,521.6 s in
 `refresh_hourly` (slowest 76.8 s), almost all of it in rebuilding the
 marts, and it kept growing with every run.
+
+## 10,000 games with player counts, 31 simulated hours
+
+| Job | Runs | Processing, total | Processing, slowest run | API pauses if live, per run |
+| --- | ---: | ---: | ---: | ---: |
+| `catalog_daily` | 1 | 3.2 s | 3.2 s | up to 11.9 min |
+| `players_hourly` | 31 | 43.5 s | 13.1 s | up to 0.0 min |
+| `player_counts_hourly` | 31 | 60.5 s | 13.4 s | up to 16.4 min |
+| `refresh_hourly` | 31 | 123.7 s | 11.9 s | up to 15.0 min |
+| `reviews_daily` | 1 | 4.8 s | 4.8 s | up to 0.2 min |
+
+### Slowest steps
+
+| Step | Inside | Runs | Total | Slowest |
+| --- | --- | ---: | ---: | ---: |
+| `store_details_and_tags` | `job` | 31 | 86.0 s | 3.1 s |
+| `06_mart_tag_summary` | `marts` | 95 | 39.1 s | 6.2 s |
+| `05_mart_genre_summary` | `marts` | 95 | 29.1 s | 6.2 s |
+| `review_summaries` | `job` | 31 | 21.0 s | 1.0 s |
+| `04_mart_price_status` | `marts` | 95 | 16.6 s | 0.2 s |
+| `fetch_counts` | `job` | 31 | 16.5 s | 1.0 s |
+| `01_mart_player_trends` | `marts` | 95 | 11.7 s | 0.2 s |
+| `03_mart_review_trends` | `marts` | 95 | 9.6 s | 0.2 s |
+| `08_mart_engagement` | `marts` | 95 | 8.2 s | 0.2 s |
+| `mart_tests` | `marts` | 95 | 3.0 s | 0.0 s |
+| `staleness` | `checks` | 95 | 2.6 s | 0.1 s |
+| `07_mart_release_year_summary` | `marts` | 95 | 2.4 s | 0.4 s |
+
+### Rows after the simulation
+
+| Table | Rows |
+| --- | ---: |
+| `games` | 10,030 |
+| `game_details` | 8,690 |
+| `game_tags` | 173,800 |
+| `game_price_history` | 10,000 |
+| `review_observations` | 12,956 |
+| `player_observations` | 17,043 |
+| `raw_api_responses` | 44,438 |
+| `data_quality_results` | 6,550 |
+| `run_steps` | 2,347 |
+
+Measured on 2026-12-25 in a cloud container (4 cores, MySQL 8.0 in Docker),
+with `player_counts_hourly` at :10. 31 hours, because the first ranked list of
+450 core games and 50 explorers starts after the first complete UTC day:
+
+| | Requests in a `player_counts_hourly` run | Processing per run |
+| --- | ---: | ---: |
+| Until then (once-a-day games only) | about 410 | — |
+| With the 500 hourly games | 779 to 819 | 2.3 s |
+
+- At 1.2 s a request the largest run takes 16.4 minutes live, within the
+  20-minute limit and before `refresh_hourly` at :37.
+- Every game had its scheduled reading on the complete day (`player_coverage`
+  100% for both targets).
+- The two slow marts, `05_mart_genre_summary` and `06_mart_tag_summary`, were
+  slow only in the first simulated hours of an empty database (up to 6 s each,
+  then about 0.05 s and 0.3 s). MySQL then still plans with statistics from
+  before the tables were filled. The version before player counts does the
+  same.
+- **Cleanup of old requests**, measured separately with 660,300 player-count
+  requests stored (31 days): deleting the oldest day, 21,300 rows, took 1.5 s.
+  30 days take about 440 MB.
 
 ## 20,000 games, 6 simulated hours
 

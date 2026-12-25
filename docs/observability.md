@@ -16,7 +16,8 @@ pipeline and can be tuned there.
 Every check belongs to the job that produces its data, and runs only after
 that job: catalog and price checks after `catalog_daily`, Store details,
 tag and review-summary checks after `refresh_hourly`, player checks after
-`players_hourly`, review-history checks after `reviews_daily`. A few checks guard
+`players_hourly`, player coverage after `player_counts_hourly`,
+review-history checks after `reviews_daily`. A few checks guard
 the pipeline as a whole and run after every job: volume of
 `data_quality_results` and `run_steps`, and `no_stuck_runs`.
 
@@ -46,8 +47,9 @@ fetched successfully is a `warn` (normal right after a fresh install).
 | `steamspy_all` | `STEAMSPY_PAGE_INTERVAL_DAYS` × 24 h (7 days) | 1.5 × that (10.5 days) |
 
 `valve_current_players` and `steamspy_appdetails` are fetched only when
-needed (tracked games outside the top 100, backfills, tag refreshes), so
-their freshness is not checked. Nor is that of `steam_front_page`: it only
+needed (games due that hour outside the top 100, backfills, tag refreshes),
+so their freshness is not checked; [player coverage](#player-coverage) covers
+the first. Nor is that of `steam_front_page`: it only
 chooses the art behind the dashboard, and a page that cannot be read is a
 warning on the `players_hourly` run.
 
@@ -71,6 +73,30 @@ full slice. Its count also stayed normal during the one real outage, when a
 switched-off endpoint's redirect was stored as an answer (2026-10-23). The
 raw layer is checked per source instead: freshness, schema drift and the
 duplicate rate.
+
+## Player coverage
+
+`player_coverage` (after `player_counts_hourly`) asks whether the last
+**complete** UTC day has a count in the fixed hour, the *scheduled reading*,
+for enough games. A run that was cut short warns by itself, but the next good
+run hides that; this result stays for the day.
+
+| Target | Games |
+| --- | --- |
+| `all games` | every game known before that day |
+| `500 most reviewed games` | the 500 of them with the most Steam reviews |
+
+Below 97% is a `warn`, below 80% a `fail`. The two targets are judged
+separately, because a gap among the most reviewed games matters most and
+hardly moves the share of the whole catalog. Games whose latest answer by the
+end of that day was a 404 (Valve has no count) are left out.
+
+- Like volume, a day is judged **once**, by the first run after midnight UTC.
+- One lost hour is about 4% of the catalog (about 95.8% is left), so the
+  warning level is above that. The observed value shows the share, for example
+  "95.8% (9,390 of 9,800 games)".
+- When `PLAYER_COUNTS_DAILY` is switched on, the day before and the first,
+  partial day fail once each. Nothing is judged while it is off.
 
 ## Staleness
 
@@ -153,6 +179,8 @@ for every `CREATE TABLE` in migrations V5 and later.
 | Check | Target | Status on violation | Runs after |
 | --- | --- | --- | --- |
 | `consistent_daily_rollup`: min ≤ average ≤ peak, at least one observation | `player_daily` | fail | `players_hourly` |
+| `scheduled_reading_in_range`: the reading in the game's fixed hour lies between the day's minimum and peak | `player_daily` | fail | `players_hourly` |
+| `ranked_hourly_games_have_a_score`: core and explorer games have a score from 1 to 7 scheduled readings, chart games have none | `player_hourly_roster` | fail | `player_counts_hourly` |
 | `recent_leaderboard_day`: newest leaderboard day at most 2 days old | `most_played_daily` | warn | `players_hourly` |
 | `one_running_event`: at most one event without an end | `store_events` | fail | `players_hourly` |
 | `catalog_games_have_developers` / `_publishers` | `game_developers`, `game_publishers` | fail | `catalog_daily` |
@@ -178,11 +206,12 @@ the job's own steps, for example:
 | --- | --- |
 | `catalog_daily` | `fetch_catalog`, `backfill_tracked`, `validate`, `load_games`, `load_snapshots`, `load_company_links`, `store_details_and_tags`, `prices`, `raw_retention` |
 | `players_hourly` | `fetch_players`, `load_observations`, `daily_rollup`, `most_played`, `store_event`, `hourly_retention` |
+| `player_counts_hourly` | `plan`, `fetch_counts`, `load_observations`, `daily_rollup` |
 | `reviews_daily` | `fetch_summaries`, `load_summaries`, `histograms`, `news` |
 
 Inside `marts` is one step per mart file plus `mart_tests`; inside `checks`
-one step per check group (`freshness`, `volume`, `staleness`,
-`schema_drift`, `invariants`).
+one step per check group (`freshness`, `volume` with player coverage,
+`staleness`, `schema_drift`, `invariants`).
 
 For each step the timer stores:
 - `duration_ms`, wall time from a monotonic clock;

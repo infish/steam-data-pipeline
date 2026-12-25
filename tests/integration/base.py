@@ -26,6 +26,7 @@ PIPELINE_TABLES = [
     "steam_game_measurements",
     "player_observations",
     "review_observations",
+    "player_hourly_roster",
     "player_daily",
     "most_played_daily",
     "game_tags",
@@ -54,7 +55,8 @@ PIPELINE_TABLES = [
 ]
 
 ALL_JOBS = (
-    "catalog_daily", "players_hourly", "refresh_hourly", "reviews_daily",
+    "catalog_daily", "players_hourly", "player_counts_hourly",
+    "refresh_hourly", "reviews_daily",
 )
 
 IGNORED_TABLES = {"flyway_schema_history"}
@@ -193,6 +195,10 @@ class IntegrationTestCase(unittest.TestCase):
         # leaves review summaries to reviews_daily (tracked games).
         "STORE_DETAILS_PER_RUN": "120",
         "REVIEW_SUMMARIES_PER_RUN": "0",
+        # player_counts_hourly asks for nothing: which games are due depends
+        # on the hour the tests run (test_player_counts.py switches it on).
+        "PLAYER_COUNTS_HOURLY_GAMES": "0",
+        "PLAYER_COUNTS_DAILY": "false",
     }
 
     def setUp(self):

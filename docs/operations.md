@@ -67,7 +67,7 @@ Collection settings use these defaults:
 | `STEAMSPY_PAGES` | `5` | SteamSpy catalog pages of 1,000 games, from `STEAMSPY_PAGE` on, one per minute |
 | `STEAM_TRACKED_APPIDS` | `730,427520,620` | App IDs enriched with reviews and direct player fallback |
 | `PIPELINE_MAX_REJECTED_PERCENT` | `5` | Fail the run if more than this % of SteamSpy rows fail validation |
-| `RAW_RETENTION_DAYS` | `30` | Days to keep raw response bodies; metadata is kept forever |
+| `RAW_RETENTION_DAYS` | `30` | Days to keep raw response bodies; metadata is kept forever, except for player-count requests, which are deleted completely |
 | `DETAILS_REFRESH_DAYS` | `7` | `refresh_hourly` refreshes every catalog game's Store details within this many days (fractions allowed; 0 switches it off) |
 | `REVIEWS_REFRESH_DAYS` | `1` | Same for Steam review summaries: `1` gives every game a daily review time series |
 | `QUIET_REVIEWS_REFRESH_DAYS` | `3` | Games whose last two review summaries had the same total are refreshed this often instead; `0` treats every game as active |
@@ -80,8 +80,12 @@ Collection settings use these defaults:
 | `REVIEW_SUMMARIES_PER_RUN` | empty | Optional fixed number of review summaries per refresh run instead of the derived one (0–300) |
 | `STEAM_STORE_COUNTRY` | `us` | Store country code; sets the price currency |
 | `PLAYER_HOURLY_RETENTION_DAYS` | `90` | Days to keep hourly player observations; daily rollups are kept forever |
+| `PLAYER_COUNTS_HOURLY_GAMES` | `500` | Games `player_counts_hourly` asks for every hour, 0–600; 0 switches the hourly part off. A lower number applies at once, a higher one from the next UTC day |
+| `PLAYER_COUNTS_EXPLORE_GAMES` | `50` | How many of those hourly games change every UTC day, 0–600; more than the hourly number counts as all of them |
+| `PLAYER_COUNTS_DAILY` | `true` | Whether `player_counts_hourly` asks for every other catalog game once a day, each at its own fixed UTC hour |
 | `PIPELINE_TIMEZONE` | `Europe/Prague` | Timezone of the job schedule |
 | `JOB_PLAYERS_MINUTE` | `7` | Minute past every hour for `players_hourly` |
+| `JOB_PLAYER_COUNTS_MINUTE` | `10` | Minute past every hour for `player_counts_hourly`; keep it after `players_hourly`, whose games it skips |
 | `JOB_REFRESH_MINUTE` | `37` | Minute past every hour for `refresh_hourly` (Store details, tags and review summaries in slices) |
 | `JOB_CATALOG_TIME` | `20:00` | Local time for `catalog_daily` |
 | `JOB_REVIEWS_TIME` | `20:30` | Local time for `reviews_daily` |
@@ -124,7 +128,8 @@ interfaces. Restrict it with a firewall or change the mapping to
 
 ## Run jobs manually
 
-Run all four jobs once, in order (catalog, players, refresh, reviews):
+Run all five jobs once, in order (catalog, players, player counts, refresh,
+reviews). The player counts alone take up to 20 minutes:
 
 ```bash
 docker compose run --rm pipeline
@@ -142,6 +147,17 @@ whose scheduled time passed in the last 15 minutes with no successful run
 since (the container was restarting during an update) runs right away.
 Older slots are skipped, so a long outage never ends in a burst of runs. Manual runs remain available for focused
 validation.
+
+### Review the hourly player-count games
+
+```bash
+docker compose run --rm -e PYTHONPATH=src pipeline python scripts/player_roster_report.py --days 7
+```
+
+It only reads, and prints for the last completed UTC days whether extra
+readings changed a rank, what the 10% margin did, what exploring found, how
+evenly the catalog is covered and what the requests cost. How the games are
+chosen is in [`jobs.md`](jobs.md).
 
 ### Local test stack
 

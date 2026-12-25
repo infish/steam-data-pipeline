@@ -135,7 +135,8 @@ def reprocess_run(run_id):
         if cursor.fetchall()[0][0] == 0:
             raise ValueError(
                 f"Run {run_id} has no stored raw responses (it predates the"
-                " raw landing layer)"
+                " raw landing layer, or its player-count requests are older"
+                " than RAW_RETENTION_DAYS)"
             )
 
         loaded_at = find_load_time(cursor, job, run_id, finished_at)

@@ -16,9 +16,12 @@ from dashboard_common import (
     to_prague,
 )
 from dashboard_data import (
-    build_measurement_series,
+    FULL_DAY_HOURS,
+    counted_once_a_day,
     exact_values,
     games_worth_opening,
+    hide_partial_averages,
+    hourly_series,
     latest_share_text,
     latest_values_identical,
     no_price_label,
@@ -79,8 +82,8 @@ if opened is None:
     opened = random.choice(games_worth_opening(
         cached_read_sql("""
             SELECT appid,
-                   SUM(observation_date >= UTC_DATE() - INTERVAL 13 DAY)
-                       AS recent_days,
+                   SUM(observation_date >= UTC_DATE() - INTERVAL 13 DAY
+                       AND measured_hours >= 12) AS recent_days,
                    MAX(observation_date) >= UTC_DATE() - INTERVAL 1 DAY
                        AS is_current
             FROM mart_player_trends
@@ -111,7 +114,8 @@ details = cached_read_sql(
 daily = cached_read_sql(
     """
         SELECT observation_date, peak_players, avg_players, avg_players_7d,
-               best_rank, peak_change_pct_wow
+               best_rank, peak_change_pct_wow, measured_hours,
+               scheduled_players, scheduled_only
         FROM mart_player_trends
         WHERE appid = %s
         ORDER BY observation_date
@@ -217,24 +221,35 @@ now.metric(
     border=True,
     help=(
         f"{format_number(latest_players.iloc[0]['current_players'])} "
-        "players, Valve's latest hourly measurement "
+        "players, Valve's latest count for this game "
         f"({format_prague_time(latest_players.iloc[0]['measured_at'])})."
         if not latest_players.empty else "No measurement yet."
     ),
 )
+once_a_day = not daily.empty and counted_once_a_day(daily)
+# Today is not a full day yet, so the newest change is usually yesterday's.
+week_changes = (
+    daily if daily.empty else daily.dropna(subset=["peak_change_pct_wow"])
+)
 average.metric(
     "7-day avg",
-    compact(daily.iloc[-1]["avg_players_7d"])
-    if not daily.empty else "N/A",
+    "N/A" if daily.empty
+    # Its one day among the hourly games is not a 7-day average.
+    else "—" if once_a_day or pd.isna(daily.iloc[-1]["avg_players_7d"])
+    else compact(daily.iloc[-1]["avg_players_7d"]),
     delta=(
-        f"{daily.iloc[-1]['peak_change_pct_wow']:+.1f}% WoW peak"
-        if not daily.empty and pd.notna(daily.iloc[-1]["peak_change_pct_wow"])
-        else None
+        # The day without its year: the tile has no room for more.
+        f"{week_changes.iloc[-1]['peak_change_pct_wow']:+.1f}% WoW, "
+        f"{day_text(week_changes.iloc[-1]['observation_date'])[:-5]}"
+        if not week_changes.empty else None
     ),
     border=True,
     help=(
-        "Average daily players over the last 7 UTC days; the delta compares "
-        "today's peak with the same day a week earlier (WoW)."
+        "Average players over the last 7 UTC days, from the days with counts "
+        f"in at least {FULL_DAY_HOURS} hours; — when there are none. The "
+        "delta compares the named day with the same day a week earlier "
+        "(WoW): the peaks of two full days, or the single counts of a game "
+        "counted once a day."
     ),
 )
 rank.metric(
@@ -307,19 +322,32 @@ with players_tab:
     else:
         with card(
             "Daily players",
+            "One Valve player count a day, always at about the same hour. "
+            "It shows the trend, not the day's peak. Gaps are days without "
+            "that count; dotted lines are the developer's patch notes."
+            if once_a_day else
             "Valve player counts per UTC day: the peak, the average, and the "
-            "7-day rolling average. Gaps are days without data; dotted lines "
-            "are the developer's patch notes."
+            "7-day rolling average. The average is shown only for days with "
+            f"counts in at least {FULL_DAY_HOURS} hours. Today's peak can "
+            "still rise. Gaps are days without data; dotted lines are the "
+            "developer's patch notes."
         ):
-            filled = with_missing_days(daily)
+            filled = with_missing_days(hide_partial_averages(daily))
+            # Column: (name in the chart, name in the table).
+            shown_players = (
+                {"scheduled_players": ("Players", "Players")}
+                if once_a_day else
+                {
+                    "peak_players": ("Daily peak", "Peak"),
+                    "avg_players": ("Daily average", "Average"),
+                    "avg_players_7d": ("7-day average", "7-day avg"),
+                }
+            )
             figure = line(
                 filled,
                 "observation_date",
-                {
-                    "peak_players": "Daily peak",
-                    "avg_players": "Daily average",
-                    "avg_players_7d": "7-day average",
-                },
+                {column: name
+                 for column, (name, _) in shown_players.items()},
             )
             first, last = filled["observation_date"].min(), \
                 filled["observation_date"].max()
@@ -339,20 +367,17 @@ with players_tab:
                     # Whole players, so the table reads like the chart.
                     filled.round({"avg_players": 0, "avg_players_7d": 0}),
                     {"observation_date": "UTC day",
-                     "peak_players": "Peak",
-                     "avg_players": "Average",
-                     "avg_players_7d": "7-day avg"},
+                     **{column: header
+                        for column, (_, header) in shown_players.items()}},
                     sort_by="observation_date",
                     limit=14,
                 ),
                 column_config={
                     "UTC day": st.column_config.DateColumn(
                         format=DATE_COLUMN),
-                    "Peak": st.column_config.NumberColumn(format="localized"),
-                    "Average": st.column_config.NumberColumn(
-                        format="localized"),
-                    "7-day avg": st.column_config.NumberColumn(
-                        format="localized"),
+                    **{header: st.column_config.NumberColumn(
+                        format="localized")
+                       for _, header in shown_players.values()},
                 },
             )
 
@@ -371,13 +396,8 @@ with players_tab:
                 figure.update_yaxes(**rank_axis(filled["best_rank"]))
                 show(figure)
 
-    hourly = build_measurement_series(
-        cached_read_sql("""
-            SELECT run_id, finished_at FROM pipeline_runs
-            WHERE status = 'SUCCESS' AND job_name = 'players_hourly'
-              AND finished_at >= UTC_TIMESTAMP() - INTERVAL 14 DAY
-            ORDER BY run_id
-        """),
+    # A game counted once a day has nothing to show per hour.
+    hourly = hourly_series(
         cached_read_sql(
             """
                 SELECT run_id, collected_at, source_measured_at,
@@ -386,16 +406,14 @@ with players_tab:
             """,
             params=(appid,)
         ),
-        cached_read_sql(
-            "SELECT MIN(run_id) AS run_id FROM player_observations"
-        ).iloc[0]["run_id"]
+        pd.Timestamp.now(tz="UTC").tz_localize(None),
     )
 
-    if hourly["current_players"].notna().any():
+    if not once_a_day and hourly["current_players"].notna().any():
         with card(
             "Hourly players, last 14 days",
             "Prague time; Valve's measurement time when given, otherwise "
-            "collection time. A run that missed this game leaves a gap."
+            "collection time. An hour without a count leaves a gap."
         ):
             hourly["measurement_time"] = to_prague(hourly["measurement_time"])
             show(line(

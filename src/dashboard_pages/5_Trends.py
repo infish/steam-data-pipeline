@@ -119,8 +119,8 @@ with activity_tab:
         with card(
             "Players in the top-100 games, last 14 days",
             "The sum of Valve's current players for the 100 most played "
-            "games each hour (Prague time). Not all of Steam: the rest of "
-            "the catalog is measured only when it reaches the chart."
+            "games each hour (Prague time). Not all of Steam: other games "
+            "are counted separately."
         ):
             recent = totals[
                 totals["measured_at"] > latest - pd.Timedelta(14, unit="D")

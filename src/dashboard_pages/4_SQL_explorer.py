@@ -63,7 +63,8 @@ LIMIT 10;
 SELECT name, observation_date, peak_players, peak_change_pct_wow
 FROM mart_player_trends
 WHERE observation_date = (SELECT MAX(observation_date)
-                          FROM mart_player_trends)
+                          FROM mart_player_trends
+                          WHERE observation_date < UTC_DATE())
   AND peak_change_pct_wow IS NOT NULL
 ORDER BY ABS(peak_change_pct_wow) DESC
 LIMIT 20;

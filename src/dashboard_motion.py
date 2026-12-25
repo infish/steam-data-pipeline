@@ -32,6 +32,7 @@ from jobs.registry import JOBS
 JOB_LETTERS = {
     "catalog_daily": "C",
     "players_hourly": "P",
+    "player_counts_hourly": "N",
     "refresh_hourly": "R",
     "reviews_daily": "V",
 }
@@ -42,8 +43,12 @@ JOB_INFO = {
         "SteamSpy reference pages (weekly) and Store prices for every game.",
     ),
     "players_hourly": (
-        "Hourly player counts",
+        "Hourly player charts",
         "Valve's top-100 and most-played charts, plus the tracked games.",
+    ),
+    "player_counts_hourly": (
+        "Player counts per game",
+        "Recently charted games every hour, every other game once a day.",
     ),
     "refresh_hourly": (
         "Hourly refresh",

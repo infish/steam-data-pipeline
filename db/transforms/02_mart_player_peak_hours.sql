@@ -1,8 +1,11 @@
 -- mart_player_peak_hours
 -- Grain: one row per game with hourly player data.
 -- Sources: player_observations (hourly, kept for PLAYER_HOURLY_RETENTION_DAYS),
--- games.
--- Refresh: rebuilt after every job.
+-- player_daily (measured hours per day), games.
+-- Refresh: rebuilt after every job from the last 28 days of observations,
+-- and only for games with a UTC day of 12 or more measured hours in that
+-- time. Observations of the other games, most of them counted once a day, are
+-- not read.
 -- For each Prague-local day with at least 12 hourly observations, the hour
 -- of the day's highest player count is taken; the typical peak hour is the
 -- most frequent of those (earliest hour on ties). Measurement time is
@@ -16,12 +19,28 @@ INSERT INTO mart_player_peak_hours (
     appid, name, typical_peak_hour_prague, days_with_that_peak_hour,
     days_counted
 )
-WITH measured AS (
+WITH hourly_games AS (
+    SELECT DISTINCT appid
+    FROM player_daily
+    WHERE observation_date >= (
+        SELECT DATE(MAX(collected_at)) - INTERVAL 28 DAY
+        FROM player_observations
+    )
+      AND measured_hours >= 12
+),
+measured AS (
     SELECT
-        appid,
-        current_players,
-        COALESCE(source_measured_at, collected_at) AS measured_at
-    FROM player_observations
+        observations.appid,
+        observations.current_players,
+        COALESCE(observations.source_measured_at, observations.collected_at)
+            AS measured_at
+    FROM hourly_games
+    JOIN player_observations AS observations
+        ON observations.appid = hourly_games.appid
+       AND observations.collected_at >= (
+           SELECT DATE(MAX(collected_at)) - INTERVAL 28 DAY
+           FROM player_observations
+       )
 ),
 local_time AS (
     SELECT

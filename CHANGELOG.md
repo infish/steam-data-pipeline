@@ -4,6 +4,59 @@ This file records user-visible changes to the Steam data pipeline.
 
 ## Unreleased
 
+### Added
+
+- A new job, `player_counts_hourly`, asks Valve for player counts one game at
+  a time, so games outside the top 100 are counted too. It runs every hour at
+  :10. 500 games are asked every hour, every other game in the catalog once a
+  day at its own fixed hour.
+- The 500 hourly games are chosen fairly, once per UTC day. Games are ranked
+  only by the count at their own fixed hour, so being asked more often cannot
+  improve a rank. 450 are regulars, which stay until another game scores at
+  least 10% more, and 50 change every day to explore the rest of the catalog.
+  Until enough of the catalog has been counted, the hourly games are those
+  that were in the top 100 in the last week.
+- `scripts/player_roster_report.py` reviews that choice: the effect of the 10%
+  margin, what exploring found, how evenly the catalog is covered and what the
+  requests cost.
+- A run that could not count every game that was due says so in a warning, and
+  the games it missed go first the next day.
+- A daily check, `player_coverage`, shows whether enough games were counted
+  the day before: a warning below 97%, a failure below 80%. The 500 most
+  reviewed games are judged separately as well.
+- The Request budget tab shows player counts on their own line.
+- New settings: `PLAYER_COUNTS_HOURLY_GAMES` (default 500, 0 switches it off),
+  `PLAYER_COUNTS_EXPLORE_GAMES` (default 50), `PLAYER_COUNTS_DAILY` (default
+  true) and `JOB_PLAYER_COUNTS_MINUTE` (default 10).
+
+### Changed
+
+- The player summary tables rebuild only recent days after each job, so they
+  stay fast as more games are counted. After the update, the first run
+  rebuilds them once in full.
+- The 7-day average and volatility use only days with counts in at least 20
+  different hours. A partly measured day reads too high, so it no longer
+  counts. A game without a full day in the last week has no 7-day average.
+- Day and week changes compare a full day only with a full day. Changes that
+  involve a partly measured day are now empty.
+- Game detail hides the daily average on days with counts in fewer than 20
+  hours and keeps the peak. A game counted once a day has one line with that
+  count and no hourly chart. The weekly change names the day it belongs to.
+- Hourly players have one point per hour, whichever job counted it.
+- Game detail opens by itself only on games with hourly data, when there are
+  any.
+- "Biggest moves this week" uses the newest completed UTC day, because today
+  is not a full day yet, and only games counted every hour.
+- "Players in the week after an update" compares only days with counts in at
+  least 20 hours. Older updates without such days on both sides have no value
+  any more.
+- A daily average uses one count per hour, the newest, so an hour that was
+  counted twice weighs no more than the others.
+- The usual peak hour uses the last 28 days instead of 90.
+- The log of player-count requests is deleted after `RAW_RETENTION_DAYS` (30),
+  because it would grow by about 7 million rows a year. The counts themselves
+  are kept as before, and so is the log of every other request.
+
 ### Fixed
 
 - Reprocessing an old run can no longer silently delete good data. If the
@@ -12,6 +65,8 @@ This file records user-visible changes to the Steam data pipeline.
 - Reprocessing a run uses the tracked games that run asked for, not today's
   `STEAM_TRACKED_APPIDS`. Games added or removed since no longer cost it rows
   or add a false warning.
+- A day on which Valve's top-100 list could not be read no longer looks as if
+  every game left the top 100.
 
 ## v1.7.2 — 2026-12-23
 

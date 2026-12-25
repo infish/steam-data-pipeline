@@ -7,57 +7,59 @@ import pandas as pd
 from dashboard_style import JOB_EXPECTED_HOURS, time_ago
 
 
-TIME_COLUMNS = ("source_measured_at", "collected_at", "finished_at")
+# A day's average is shown only when at least this many UTC hours were counted.
+FULL_DAY_HOURS = 20
 
 
-def build_measurement_series(runs, measurements, first_measured_run_id):
-    """Return one row per successful run, with NaN where the game was missed.
+def hide_partial_averages(daily):
+    """The days with the average missing where it covers too few hours.
 
-    runs: successful runs of the job that collects the metric, with run_id
-        and finished_at.
-    measurements: the selected game's rows for that metric, with run_id,
-        collected_at, optionally source_measured_at, and value columns.
-    first_measured_run_id: the first run that stored any such measurement;
-        earlier runs predate collection and are left out.
-
-    A run without a measurement for the game keeps NaN values, so a line
-    chart breaks there instead of drawing across the gap. The x value,
-    measurement_time, falls back from Valve's source time to collection time
-    to the run's finish time.
+    A partly measured day is usually measured at its busy hours, so its
+    average reads too high. The peak stays.
     """
-    measurements = measurements.copy()
+    return daily.assign(avg_players=daily["avg_players"].where(
+        daily["measured_hours"] >= FULL_DAY_HOURS
+    ))
 
-    if "source_measured_at" not in measurements.columns:
-        measurements["source_measured_at"] = pd.NaT
 
-    value_columns = [
-        column for column in measurements.columns
-        if column not in ("run_id", "source_measured_at", "collected_at")
-    ]
-    columns = [
-        "run_id", "finished_at", "collected_at", "source_measured_at",
-        *value_columns, "measurement_time"
-    ]
+def counted_once_a_day(daily):
+    """True for a game asked once a day instead of every hour.
 
-    if first_measured_run_id is None or pd.isna(first_measured_run_id):
-        return pd.DataFrame(columns=columns)
+    daily: the game's mart_player_trends rows, oldest first. At least 4 of
+    the latest 7 days with data must have only the scheduled count, so one
+    day among the hourly games does not change the page.
+    """
+    return bool(daily["scheduled_only"].tail(7).sum() >= 4)
 
-    series_runs = runs.loc[
-        runs["run_id"] >= first_measured_run_id,
-        ["run_id", "finished_at"]
-    ]
-    series = series_runs.merge(measurements, on="run_id", how="left")
 
-    for column in TIME_COLUMNS:
-        series[column] = pd.to_datetime(series[column])
+def hourly_series(measurements, now, days=14):
+    """One row per UTC hour of the last `days` days, for a line chart.
 
-    series["measurement_time"] = (
-        series["source_measured_at"]
-        .fillna(series["collected_at"])
-        .fillna(series["finished_at"])
+    measurements: one game's player_observations rows, with run_id,
+    collected_at, source_measured_at and current_players; now: naive UTC.
+    Each hour has its newest count at the time it was measured
+    (measurement_time: Valve's own time, otherwise the collection time).
+    An hour without a count has NaN at the start of the hour, so the line
+    breaks there. Two jobs counting in one hour still give one row.
+    """
+    counts = measurements[["run_id", "current_players"]].assign(
+        measurement_time=pd.to_datetime(measurements["source_measured_at"])
+        .fillna(pd.to_datetime(measurements["collected_at"]))
     )
-
-    return series.sort_values("run_id").reset_index(drop=True)[columns]
+    counts["hour"] = counts["measurement_time"].dt.floor("h")
+    newest = (
+        counts.sort_values(["measurement_time", "run_id"])
+        .drop_duplicates("hour", keep="last")
+        .set_index("hour")
+    )
+    last_hour = pd.Timestamp(now).floor("h")
+    hours = pd.date_range(last_hour - pd.Timedelta(days, unit="D"),
+                          last_hour, freq="h")
+    series = newest[["measurement_time", "current_players"]].reindex(hours)
+    series["measurement_time"] = series["measurement_time"].fillna(
+        hours.to_series()
+    )
+    return series.reset_index(drop=True)
 
 
 def with_missing_days(daily, date_column="observation_date"):
@@ -388,7 +390,7 @@ SOURCE_LABELS = {
     "store_prices": "Store prices",
     "valve_top_concurrent": "Valve top-100 chart",
     "valve_most_played": "Valve most-played chart",
-    "valve_current_players": "Tracked game players",
+    "valve_current_players": "Player counts per game",
     "steam_review_summary": "Review summaries",
     "steam_review_histogram": "Review histograms",
     "steam_news": "Game updates",
@@ -591,16 +593,19 @@ def games_worth_opening(player_days, known_appids):
     """The games Game detail may open by itself, never an empty list.
 
     player_days has one row per game with player data: appid, recent_days
-    (days with data in the last 14) and is_current (measured today or
-    yesterday). Prefers current games with at least a week of data, so the
-    page has charts to show; then any game with player data; then the first
-    known game.
+    (days in the last 14 with at least 12 measured hours) and is_current
+    (measured today or yesterday). Prefers current games with at least a
+    week of such days, so the page has charts to show; then any game with
+    such a day, before those counted once a day; then any game with player
+    data; then the first known game.
     """
     known = list(known_appids)
     usable = player_days[player_days["appid"].isin(known)]
     good = usable[(usable["recent_days"] >= 7) & (usable["is_current"] == 1)]
 
-    for games in (good, usable):
+    hourly = usable[usable["recent_days"] > 0]
+
+    for games in (good, hourly, usable):
         if not games.empty:
             return [int(appid) for appid in games["appid"]]
 

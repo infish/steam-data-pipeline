@@ -24,7 +24,10 @@ from config import (
     get_steamspy_pages,
     get_tracked_appids,
 )
-from ingest.raw_store import purge_raw_payloads
+from ingest.raw_store import (
+    delete_expired_player_requests,
+    purge_raw_payloads,
+)
 from jobs.base import Job
 from jobs.dimensions import load_company_links
 from jobs.prices import check_prices
@@ -400,11 +403,24 @@ def purge_expired_payloads(ctx):
     """Raw retention runs once a day, at the end of the catalog job."""
     retention_days = get_raw_retention_days()
 
+    now = ctx.now_fn()
+
     try:
-        purged = purge_raw_payloads(ctx.cursor, retention_days, ctx.now_fn())
+        # First, so that no body is cleared just before its row goes.
+        deleted = delete_expired_player_requests(
+            ctx.cursor, retention_days, now
+        )
+        purged = purge_raw_payloads(ctx.cursor, retention_days, now)
     except Exception as error:
         ctx.warn(f"Raw payload retention cleanup failed: {error}")
         return
+
+    if deleted:
+        logging.info(
+            "Deleted %s player-count requests older than %s days",
+            deleted,
+            retention_days
+        )
 
     if purged:
         logging.info(

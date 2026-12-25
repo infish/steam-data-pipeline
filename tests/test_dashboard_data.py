@@ -10,10 +10,12 @@ from dashboard_data import (
     attention_headline,
     attention_items,
     catalog_share_text,
-    build_measurement_series,
     comparable_player_change,
+    counted_once_a_day,
     exact_values,
     failed_step_name,
+    hide_partial_averages,
+    hourly_series,
     job_health,
     latest_share_text,
     latest_values_identical,
@@ -30,104 +32,119 @@ from dashboard_data import (
 )
 
 
-def runs(*run_ids):
-    return pd.DataFrame({
-        "run_id": list(run_ids),
-        "finished_at": [datetime(2026, 9, run_id, 18, 5) for run_id in run_ids]
-    })
-
-
 def measurement(run_id, players, source=None, collected=None):
     return {
         "run_id": run_id,
         "collected_at": collected,
         "source_measured_at": source,
         "current_players": players,
-        "total_reviews": None,
-        "positive_reviews": None,
-        "negative_reviews": None,
-        "review_score_percent": None,
     }
 
 
-class BuildMeasurementSeriesTests(unittest.TestCase):
-    def test_missing_run_produces_a_nan_row(self):
-        measurements = pd.DataFrame([
-            measurement(1, 100, collected=datetime(2026, 9, 1, 18, 1)),
-            measurement(3, 300, collected=datetime(2026, 9, 3, 18, 1)),
-        ])
+class HourlySeriesTests(unittest.TestCase):
+    NOW = datetime(2026, 12, 25, 9, 30)
 
-        series = build_measurement_series(runs(1, 2, 3), measurements, 1)
+    def series(self, *rows, days=14):
+        return hourly_series(
+            pd.DataFrame(list(rows), columns=[
+                "run_id", "collected_at", "source_measured_at",
+                "current_players",
+            ]),
+            self.NOW, days=days,
+        )
 
-        self.assertEqual(list(series["run_id"]), [1, 2, 3])
-        self.assertEqual(series.loc[0, "current_players"], 100)
-        self.assertTrue(pd.isna(series.loc[1, "current_players"]))
-        self.assertEqual(series.loc[2, "current_players"], 300)
+    def test_every_hour_has_a_row_and_a_missed_one_is_empty(self):
+        series = self.series(
+            measurement(1, 100, collected=datetime(2026, 12, 25, 7, 8)),
+            measurement(2, 300, collected=datetime(2026, 12, 25, 9, 8)),
+            days=1,
+        )
+
+        self.assertEqual(len(series), 25)
+        self.assertEqual(series["current_players"].tail(3).fillna(-1).tolist(),
+                         [100, -1, 300])
         self.assertEqual(
-            series.loc[1, "measurement_time"],
-            datetime(2026, 9, 2, 18, 5)
+            series["measurement_time"].tail(3).tolist(),
+            [datetime(2026, 12, 25, 7, 8), datetime(2026, 12, 25, 8),
+             datetime(2026, 12, 25, 9, 8)],
         )
 
-    def test_measurement_time_prefers_source_then_collected_then_finished(self):
-        source = datetime(2026, 9, 1, 17, 50)
-        collected = datetime(2026, 9, 2, 18, 1)
-        measurements = pd.DataFrame([
-            measurement(1, 100, source=source, collected=datetime(2026, 9, 1, 18, 1)),
-            measurement(2, 200, collected=collected),
-        ])
-
-        series = build_measurement_series(runs(1, 2, 3), measurements, 1)
-
-        self.assertEqual(
-            list(series["measurement_time"]),
-            [source, collected, datetime(2026, 9, 3, 18, 5)]
+    def test_two_jobs_in_an_hour_leave_no_gap(self):
+        # players_hourly at :07 and player_counts_hourly at :10 have runs of
+        # their own; each hour has one point, wherever the count came from.
+        series = self.series(
+            measurement(1, 100, collected=datetime(2026, 12, 25, 7, 8)),
+            measurement(4, 210, collected=datetime(2026, 12, 25, 8, 12)),
+            measurement(3, 200, collected=datetime(2026, 12, 25, 8, 8)),
+            measurement(6, 300, collected=datetime(2026, 12, 25, 9, 12)),
         )
 
-    def test_runs_before_first_measured_run_are_left_out(self):
-        measurements = pd.DataFrame([
-            measurement(4, 400, collected=datetime(2026, 9, 4, 18, 1)),
-        ])
+        self.assertEqual(series["current_players"].tail(3).tolist(),
+                         [100, 210, 300])
 
-        series = build_measurement_series(runs(1, 2, 3, 4, 5), measurements, 3)
+    def test_the_hour_is_when_valve_measured(self):
+        series = self.series(measurement(
+            1, 100, source=datetime(2026, 12, 25, 7, 59),
+            collected=datetime(2026, 12, 25, 8, 7),
+        ))
 
-        self.assertEqual(list(series["run_id"]), [3, 4, 5])
-        self.assertTrue(pd.isna(series.loc[0, "current_players"]))
-        self.assertEqual(series.loc[1, "current_players"], 400)
-        self.assertTrue(pd.isna(series.loc[2, "current_players"]))
+        self.assertEqual(series["current_players"].tail(3).fillna(-1).tolist(),
+                         [100, -1, -1])
 
-    def test_rows_are_ordered_by_run(self):
-        measurements = pd.DataFrame([
-            measurement(2, 200, collected=datetime(2026, 9, 2, 18, 1)),
-            measurement(1, 100, collected=datetime(2026, 9, 1, 18, 1)),
-        ])
-
-        series = build_measurement_series(runs(2, 1), measurements, 1)
-
-        self.assertEqual(list(series["current_players"]), [100, 200])
-
-    def test_review_series_without_source_time_uses_collection_time(self):
-        reviews = pd.DataFrame([
-            {"run_id": 1, "collected_at": datetime(2026, 9, 1, 18, 1),
-             "total_reviews": 100},
-        ])
-
-        series = build_measurement_series(runs(1, 2), reviews, 1)
-
-        self.assertEqual(list(series["total_reviews"].fillna(-1)), [100, -1])
-        self.assertEqual(
-            list(series["measurement_time"]),
-            [datetime(2026, 9, 1, 18, 1), datetime(2026, 9, 2, 18, 5)]
+    def test_counts_older_than_the_window_are_left_out(self):
+        series = self.series(
+            measurement(1, 100, collected=datetime(2026, 12, 23, 9, 8)),
+            days=1,
         )
 
-    def test_no_measurements_at_all_gives_an_empty_series(self):
-        series = build_measurement_series(
-            runs(1, 2),
-            pd.DataFrame(columns=["run_id", "collected_at"]),
-            None
-        )
+        self.assertTrue(series["current_players"].isna().all())
 
-        self.assertTrue(series.empty)
-        self.assertIn("measurement_time", series.columns)
+    def test_a_game_without_counts_gives_only_gaps(self):
+        self.assertTrue(self.series()["current_players"].isna().all())
+
+
+def player_days(*days):
+    """(measured_hours, scheduled_only) per day, oldest first."""
+    return pd.DataFrame({
+        "observation_date": pd.date_range("2026-12-01", periods=len(days)),
+        "avg_players": [100.0] * len(days),
+        "measured_hours": [hours for hours, _ in days],
+        "scheduled_only": [int(only) for _, only in days],
+    })
+
+
+FULL, PARTIAL, SCHEDULED = (24, False), (5, False), (1, True)
+
+
+class PartialDayTests(unittest.TestCase):
+    def test_an_average_needs_20_measured_hours(self):
+        shown = hide_partial_averages(player_days(
+            (24, False), (20, False), (19, False), (1, True), (0, False)
+        ))
+
+        self.assertEqual(shown["avg_players"].fillna(-1).tolist(),
+                         [100, 100, -1, -1, -1])
+
+    def test_hiding_leaves_the_original_alone(self):
+        daily = player_days(PARTIAL)
+        hide_partial_averages(daily)
+
+        self.assertEqual(daily["avg_players"].tolist(), [100])
+
+    def test_four_of_the_last_seven_days_make_a_once_a_day_game(self):
+        self.assertTrue(counted_once_a_day(player_days(
+            *[FULL] * 10, *[SCHEDULED] * 4)))
+        self.assertFalse(counted_once_a_day(player_days(
+            *[SCHEDULED] * 10, *[FULL] * 4)))
+        self.assertFalse(counted_once_a_day(player_days(
+            *[FULL] * 10, *[SCHEDULED] * 3)))
+
+    def test_one_day_as_an_explorer_changes_nothing(self):
+        self.assertTrue(counted_once_a_day(player_days(
+            *[SCHEDULED] * 5, FULL, SCHEDULED)))
+
+    def test_a_game_without_days_is_not_a_once_a_day_game(self):
+        self.assertFalse(counted_once_a_day(player_days()))
 
 
 class MissingDaysTests(unittest.TestCase):
@@ -227,6 +244,19 @@ class RequestBudgetTests(unittest.TestCase):
         ]
 
         self.assertEqual(len(sources), len(set(sources)))
+
+    def test_player_counts_have_their_own_budget(self):
+        # Counting every game once a day would hide the handful of other
+        # Web API requests in one line.
+        budgets = {
+            source: entry
+            for entry in REQUEST_BUDGET for source in entry["sources"]
+        }
+
+        players = budgets["valve_current_players"]
+        self.assertEqual(players["sources"], ("valve_current_players",))
+        self.assertEqual(players["planned"], 21_300)
+        self.assertEqual(budgets["steam_news"]["planned"], 51)
 
     def test_paced_rates_fit_the_window_limits(self):
         # A paced API never exceeds 300 s / interval requests per window.

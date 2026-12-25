@@ -34,11 +34,20 @@ REQUEST_PERIODS = (1, 7, 30)
 REQUEST_BUDGET = [
     {
         "budget": "Valve Web API",
-        "sources": ("valve_top_concurrent", "valve_current_players",
-                    "valve_most_played", "steam_news"),
-        "planned": 123,
+        "sources": ("valve_top_concurrent", "valve_most_played",
+                    "steam_news"),
+        "planned": 51,
         "period_days": 1,
         "limit": "no published keyless limit; keep modest",
+        "window_limit": None,
+    },
+    {
+        "budget": "Valve player counts",
+        "sources": ("valve_current_players",),
+        # 500 games every hour and about 9,300 once a day (ADR 8).
+        "planned": 21_300,
+        "period_days": 1,
+        "limit": "no published keyless limit (paced 1.2 s)",
         "window_limit": None,
     },
     {
@@ -184,7 +193,8 @@ def cache_note():
 # Jobs the scheduler runs today. Older job names (daily_legacy, from before
 # the split into jobs) stay in the run history but get no status badge.
 CURRENT_JOBS = (
-    "catalog_daily", "players_hourly", "refresh_hourly", "reviews_daily",
+    "catalog_daily", "players_hourly", "player_counts_hourly",
+    "refresh_hourly", "reviews_daily",
 )
 
 

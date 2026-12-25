@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+from jobs.registry import JOBS
 from scheduler import (
     Scheduler,
     ScheduledJob,
@@ -336,6 +337,7 @@ class ScheduleConfigTests(unittest.TestCase):
             {
                 "catalog_daily": now.replace(hour=20),
                 "players_hourly": now.replace(minute=7),
+                "player_counts_hourly": now.replace(minute=10),
                 "refresh_hourly": now.replace(minute=37),
                 "reviews_daily": now.replace(hour=20, minute=30),
             }
@@ -346,6 +348,7 @@ class ScheduleConfigTests(unittest.TestCase):
             JOB_CATALOG_TIME="06:15",
             JOB_REVIEWS_TIME="07:45",
             JOB_PLAYERS_MINUTE="23",
+            JOB_PLAYER_COUNTS_MINUTE="26",
             JOB_REFRESH_MINUTE="50"
         )
         now = datetime(2026, 10, 12, 5, 0, tzinfo=timezone)
@@ -355,10 +358,21 @@ class ScheduleConfigTests(unittest.TestCase):
             {
                 "catalog_daily": now.replace(hour=6, minute=15),
                 "players_hourly": now.replace(minute=23),
+                "player_counts_hourly": now.replace(minute=26),
                 "refresh_hourly": now.replace(minute=50),
                 "reviews_daily": now.replace(hour=7, minute=45),
             }
         )
+
+    def test_jobs_due_together_run_in_the_registry_order(self):
+        _, jobs = self.config()
+
+        self.assertEqual(
+            [job.name for job in jobs],
+            ["catalog_daily", "players_hourly", "player_counts_hourly",
+             "refresh_hourly", "reviews_daily"]
+        )
+        self.assertEqual([job.name for job in jobs], list(JOBS))
 
     def test_legacy_run_hour_still_sets_the_catalog_time(self):
         timezone, jobs = self.config(

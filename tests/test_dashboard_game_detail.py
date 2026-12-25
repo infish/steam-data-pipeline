@@ -1,7 +1,10 @@
+import base64
+import json
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from unittest.mock import patch
 
+import numpy as np
 import pandas as pd
 import streamlit as st
 from streamlit.testing.v1 import AppTest
@@ -21,7 +24,27 @@ def daily_with_a_gap():
         "avg_players_7d": [800.0, 1650.0],
         "best_rank": [None, None],
         "peak_change_pct_wow": [None, None],
+        "measured_hours": [24, 24],
+        "scheduled_players": [900, 2800],
+        "scheduled_only": [0, 0],
     })
+
+
+def daily_rows(*days):
+    """Consecutive UTC days from 1 Dec 2026, one dict of columns per day."""
+    defaults = {
+        "peak_players": 1000, "avg_players": 800.0, "avg_players_7d": None,
+        "best_rank": None, "peak_change_pct_wow": None, "measured_hours": 24,
+        "scheduled_players": 700, "scheduled_only": 0,
+    }
+    return pd.DataFrame([
+        {"observation_date": date(2026, 12, day), **defaults, **columns}
+        for day, columns in enumerate(days, start=1)
+    ])
+
+
+ONCE = {"peak_players": 500, "avg_players": 500.0, "measured_hours": 1,
+        "scheduled_players": 500, "scheduled_only": 1}
 
 
 def player_days(rows=()):
@@ -31,7 +54,7 @@ def player_days(rows=()):
 
 
 def fake_read_sql(review_time=REVIEWS_COLLECTED, daily=daily_with_a_gap,
-                  with_players=()):
+                  with_players=(), hourly=()):
     answers = {
         "AS recent_days": lambda: player_days(with_players),
         "FROM games\n    WHERE EXISTS": lambda: pd.DataFrame(
@@ -44,12 +67,9 @@ def fake_read_sql(review_time=REVIEWS_COLLECTED, daily=daily_with_a_gap,
             "measured_at": [PLAYERS_MEASURED]}),
         "FROM game_events": lambda: pd.DataFrame(
             columns=["event_time", "title", "url"]),
-        "MIN(run_id) AS run_id": lambda: pd.DataFrame({"run_id": [None]}),
-        "FROM pipeline_runs": lambda: pd.DataFrame(
-            columns=["run_id", "finished_at"]),
         "FROM player_observations WHERE appid": lambda: pd.DataFrame(
-            columns=["run_id", "collected_at", "source_measured_at",
-                     "current_players"]),
+            hourly, columns=["run_id", "collected_at", "source_measured_at",
+                             "current_players"]),
     }
 
     def read_sql(query, params=()):
@@ -59,6 +79,15 @@ def fake_read_sql(review_time=REVIEWS_COLLECTED, daily=daily_with_a_gap,
         return pd.DataFrame()
 
     return read_sql
+
+
+def chart_values(values):
+    """A trace's numbers; Plotly packs numeric columns as base64."""
+    if isinstance(values, dict):
+        values = np.frombuffer(base64.b64decode(values["bdata"]),
+                               dtype=values["dtype"]).tolist()
+    return [None if value is None or pd.isna(value) else value
+            for value in values]
 
 
 class GameDetailPageTests(unittest.TestCase):
@@ -167,6 +196,112 @@ class GameDetailPageTests(unittest.TestCase):
         self.assertTrue(pd.isna(table["Peak"].iloc[1]))
         self.assertEqual(table["Peak"].iloc[0], 3000)
 
+    def shown_lines(self, app, chart=0):
+        """The names of a chart's lines and their values, gaps as None."""
+        figure = json.loads(app.get("plotly_chart")[chart].proto.spec)
+        return {trace["name"]: chart_values(trace["y"])
+                for trace in figure["data"]}
+
+    def average_tile(self, app):
+        (tile,) = [m for m in app.metric if m.label == "7-day avg"]
+        return tile
+
+    def card_captions(self, app):
+        return [c.value for c in app.caption]
+
+    def test_a_partial_day_has_a_peak_but_no_average(self):
+        app = self.run_page(fake_read_sql(daily=lambda: daily_rows(
+            {}, {"measured_hours": 5, "peak_players": 3000,
+                 "avg_players": 2900.0},
+        )))
+
+        self.assertEqual(len(app.exception), 0)
+        lines = self.shown_lines(app)
+        self.assertEqual(lines["Daily peak"], [1000, 3000])
+        self.assertEqual(lines["Daily average"], [800, None])
+        table = app.dataframe[0].value
+        self.assertEqual(table["Peak"].tolist(), [3000, 1000])
+        self.assertTrue(pd.isna(table["Average"].iloc[0]))
+        self.assertTrue(any(
+            "only for days with counts in at least 20 hours" in text
+            and "Today's peak can still rise" in text
+            for text in self.card_captions(app)
+        ))
+
+    def test_a_once_a_day_game_shows_one_line(self):
+        recent = datetime.now(timezone.utc).replace(tzinfo=None)
+        app = self.run_page(fake_read_sql(
+            daily=lambda: daily_rows(*[ONCE] * 5),
+            hourly=[(1, recent, None, 500)],
+        ))
+
+        self.assertEqual(len(app.exception), 0)
+        self.assertEqual(self.shown_lines(app), {"Players": [500] * 5})
+        # No hourly chart, and no rank chart outside the top 100.
+        self.assertEqual(len(app.get("plotly_chart")), 1)
+        self.assertEqual(list(app.dataframe[0].value.columns),
+                         ["UTC day", "Players"])
+        self.assertIn(
+            "One Valve player count a day, always at about the same hour. "
+            "It shows the trend, not the day's peak. Gaps are days without "
+            "that count; dotted lines are the developer's patch notes.",
+            self.card_captions(app),
+        )
+
+    def test_an_explorer_day_does_not_change_the_page(self):
+        explorer = {"peak_players": 2500, "avg_players": 1500.0,
+                    "avg_players_7d": 1500.0, "measured_hours": 24,
+                    "scheduled_players": 510}
+        app = self.run_page(fake_read_sql(
+            daily=lambda: daily_rows(*[ONCE] * 5, explorer)))
+
+        # The line keeps to the fixed hour instead of jumping to 2,500.
+        self.assertEqual(self.shown_lines(app),
+                         {"Players": [500] * 5 + [510]})
+        # Its one full day is not a 7-day average.
+        self.assertEqual(self.average_tile(app).value, "—")
+
+    def test_an_hourly_game_has_an_hourly_chart(self):
+        recent = datetime.now(timezone.utc).replace(tzinfo=None)
+        app = self.run_page(fake_read_sql(hourly=[(1, recent, None, 500)]))
+
+        self.assertEqual(len(app.exception), 0)
+        self.assertEqual(len(app.get("plotly_chart")), 2)
+        self.assertIn("Current players", self.shown_lines(app, chart=1))
+
+    def test_no_seven_day_average_is_a_dash(self):
+        app = self.run_page(fake_read_sql(
+            daily=lambda: daily_rows(*[ONCE] * 5)))
+
+        self.assertEqual(self.average_tile(app).value, "—")
+        self.assertEqual(self.average_tile(app).delta, "")
+
+    def test_the_weekly_change_is_the_newest_known_and_names_its_day(self):
+        # Today is not a full day yet, so it has no change of its own.
+        app = self.run_page(fake_read_sql(daily=lambda: daily_rows(
+            {"peak_change_pct_wow": 50.0},
+            {"peak_change_pct_wow": -12.34},
+            {"measured_hours": 9, "avg_players_7d": 800.0},
+        )))
+
+        self.assertEqual(self.average_tile(app).value, "800")
+        self.assertEqual(self.average_tile(app).delta,
+                         "-12.3% WoW, 2 Dec")
+
+    def test_a_random_game_has_hourly_data(self):
+        queries = []
+        fake = fake_read_sql(with_players=[(10, 0, 1), (730, 14, 1)])
+
+        def recording(query, params=()):
+            queries.append(query)
+            return fake(query, params)
+
+        app = self.run_page(recording)
+
+        self.assertEqual(app.header[0].value, "Game B")
+        (choice,) = [q for q in queries if "AS recent_days" in q]
+        self.assertIn("measured_hours >= 12", choice)
+
     def test_exact_values_stop_at_14_days(self):
         days = pd.date_range("2026-11-01", periods=20).date
 
@@ -178,6 +313,9 @@ class GameDetailPageTests(unittest.TestCase):
                 "avg_players_7d": range(20),
                 "best_rank": [None] * 20,
                 "peak_change_pct_wow": [None] * 20,
+                "measured_hours": [24] * 20,
+                "scheduled_players": range(20),
+                "scheduled_only": [0] * 20,
             })
 
         app = self.run_page(fake_read_sql(daily=long_daily))

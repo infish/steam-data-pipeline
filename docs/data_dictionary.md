@@ -257,8 +257,23 @@ Daily rollup of player_observations per game and UTC day, recomputed for the day
 | `avg_players` | decimal(12,2) | no |  |  |
 | `min_players` | int unsigned | no |  |  |
 | `observation_count` | smallint unsigned | no |  |  |
+| `measured_hours` | tinyint unsigned | no |  | Distinct UTC hours with a count. 0 on days whose hourly rows were deleted before the column existed (V17). |
+| `scheduled_players` | int unsigned | yes |  | Latest count in the game's fixed UTC hour, `CRC32(appid) % 24`; NULL when that hour has none. |
 | `best_rank` | smallint unsigned | yes |  | Best top-100 rank that day; NULL when only direct lookups. |
 | `updated_at` | datetime(6) | no |  | Load time of the run that last recomputed the row. |
+
+### `player_hourly_roster` (table)
+
+The games player_counts_hourly asks for every hour: one fixed list per UTC day, chosen by its first run (see jobs.md). Kept forever.
+
+| Column | Type | Null | Key | Description |
+| --- | --- | --- | --- | --- |
+| `roster_date` | date | no | PK | The UTC day the list is for. |
+| `appid` | int unsigned | no | PK |  |
+| `roster_group` | varchar(10) | no |  | `core` (ranked regulars), `explore` (ranked games on the list for one day) or `chart` (recent top-100 games, used until the catalog has been sampled). |
+| `score` | int unsigned | yes |  | Highest `player_daily.scheduled_players` of the 7 days before; NULL for `chart` games. |
+| `coverage_days` | tinyint unsigned | no |  | How many of those 7 days have a scheduled reading. |
+| `created_at` | datetime(6) | no |  | Load time of the run that chose the list. |
 
 ### `most_played_daily` (table)
 
@@ -372,20 +387,23 @@ Per game and UTC day: peak and average players, 7-day rolling average, day- and 
 | `name` | varchar(255) | no |  |  |
 | `peak_players` | int unsigned | no |  |  |
 | `avg_players` | decimal(12,2) | no |  |  |
-| `avg_players_7d` | decimal(12,2) | no |  |  |
-| `peak_change_pct_dod` | decimal(16,2) | yes |  |  |
-| `peak_change_pct_wow` | decimal(16,2) | yes |  |  |
+| `avg_players_7d` | decimal(12,2) | yes |  | Average of the daily averages of the full days (at least 20 measured hours) in the last 7 days; NULL without one. |
+| `peak_change_pct_dod` | decimal(16,2) | yes |  | Change since yesterday: peaks of two full days, or scheduled readings of two scheduled-only days; NULL for any other pair. |
+| `peak_change_pct_wow` | decimal(16,2) | yes |  | The same against 7 days earlier. |
 | `best_rank` | smallint unsigned | yes |  |  |
 | `rank_change_dod` | smallint | yes |  | Yesterday's best rank minus today's; positive means the game moved up. |
 | `in_top100` | tinyint(1) | no |  |  |
 | `days_in_top100` | int unsigned | no |  |  |
 | `entered_top100` | tinyint(1) | no |  |  |
 | `exited_top100` | tinyint(1) | no |  |  |
-| `volatility_7d_pct` | decimal(12,2) | yes |  | Coefficient of variation of the daily average over 7 days, in percent. |
+| `volatility_7d_pct` | decimal(12,2) | yes |  | Coefficient of variation of the daily average over the full days of the last 7 days, in percent; NULL with fewer than two. |
+| `measured_hours` | tinyint unsigned | no |  | Distinct UTC hours with a count that day. |
+| `scheduled_players` | int unsigned | yes |  | Latest count in the game's fixed UTC hour; NULL when that hour has none. |
+| `scheduled_only` | tinyint(1) | no |  | Whether the day's only measured hour is the game's fixed hour. |
 
 ### `mart_player_peak_hours` (table)
 
-Per game: the most frequent hour (Prague time) of the daily player peak, over days with at least 12 hourly observations.
+Per game: the most frequent hour (Prague time) of the daily player peak, over the days of the last 28 with at least 12 hourly observations.
 
 | Column | Type | Null | Key | Description |
 | --- | --- | --- | --- | --- |

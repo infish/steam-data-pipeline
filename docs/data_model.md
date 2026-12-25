@@ -72,17 +72,23 @@ time:
 - Current and original price
 - Discount percentage
 
-## `player_observations`, `player_daily`, `most_played_daily`
+## `player_observations`, `player_daily`, `player_hourly_roster`, `most_played_daily`
 
-Collected by the hourly `players_hourly` job:
+Collected by the hourly jobs `players_hourly` and `player_counts_hourly`:
 
 - `player_observations`: one row per game per run, with current players,
   rank, `collected_at`, Valve's `source_measured_at` (top-100 feed only), and
   `source` (`top100` or `direct`). Rows older than
   `PLAYER_HOURLY_RETENTION_DAYS` (default 90) are deleted.
 - `player_daily`: per game and UTC day, the peak, average and minimum players,
-  the number of observations and the best rank. The days touched by each run
+  the number of observations, the distinct UTC hours with a count
+  (`measured_hours`), the count in the game's fixed hour
+  (`scheduled_players`) and the best rank. The days touched by each run
   are recomputed after it; rollups are kept forever.
+- `player_hourly_roster`: the games `player_counts_hourly` asks for every
+  hour, one fixed list per UTC day, with each game's group (`core`, `explore`
+  or `chart`), score and days with a scheduled reading. Kept forever, because
+  the newest core list and each game's last day on a list decide the next one.
 - `most_played_daily`: Valve's daily-peak leaderboard (top 100 by peak
   players, with last week's rank) for the previous complete UTC day. It is not
   limited to catalog games.
@@ -154,8 +160,10 @@ row that holds the body. A long run of duplicates is therefore a cheap,
 built-in sign of a stale source.
 
 Bodies older than `RAW_RETENTION_DAYS` (default 30) are removed at the end of
-each catalog run; metadata rows are kept forever. A body that a newer duplicate
-still points to is kept until that duplicate is old enough too.
+each catalog run; metadata rows are kept forever. The exception is
+`valve_current_players`, about 21,300 requests a day: its rows are deleted
+completely at that age (ADR 8). A body or row that a newer duplicate still
+points to is kept until that duplicate is old enough too.
 
 ## `pipeline_runs`
 

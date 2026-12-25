@@ -26,7 +26,7 @@ flowchart LR
     raw -->|catalog_daily| companies
     raw -->|refresh_hourly| details
     raw -->|catalog_daily| price_history
-    raw -->|players_hourly| player_obs
+    raw -->|players_hourly, player_counts_hourly| player_obs
     raw -->|players_hourly| most_played
     raw -->|players_hourly| store_events
     raw -->|players_hourly: chart games| games
@@ -44,6 +44,7 @@ flowchart LR
     impact["mart_event_impact"]
 
     player_daily --> trends
+    player_daily --> peak_hours
     player_daily --> engagement
     player_daily --> impact
     player_obs --> peak_hours
@@ -71,15 +72,15 @@ flowchart LR
 
 | Mart | Built from | Fed by job(s) | API sources |
 | --- | --- | --- | --- |
-| `mart_player_trends` | `player_daily`, `games` | `players_hourly` | Valve top-100 chart, Valve current players |
-| `mart_player_peak_hours` | `player_observations`, `games` | `players_hourly` | Valve top-100 chart, Valve current players |
+| `mart_player_trends` | `player_daily`, `games` | `players_hourly`, `player_counts_hourly` | Valve top-100 chart, Valve current players |
+| `mart_player_peak_hours` | `player_observations`, `player_daily`, `games` | `players_hourly`, `player_counts_hourly` | Valve top-100 chart, Valve current players |
 | `mart_review_trends` | `review_observations`, `review_rollups`, `games` | `reviews_daily` (and `backfill`) | Steam review summary, Steam review histogram |
 | `mart_price_status` | `game_price_summary` view over `game_price_history`, `games` | `catalog_daily` | Store price batch |
 | `mart_genre_summary` | `game_genres`, `genres`, `game_details`, `review_observations`, `games`, `player_observations` | `catalog_daily`, `reviews_daily`, `players_hourly` | Store app details, Steam review summary, Valve top-100 chart |
 | `mart_tag_summary` | `game_tags`, `tags`, `game_details`, `review_observations`, `games`, `player_observations` | `catalog_daily`, `reviews_daily`, `players_hourly` | SteamSpy app details (tags), Store app details, Steam review summary, Valve top-100 chart |
 | `mart_release_year_summary` | `game_details`, `review_observations` | `catalog_daily`, `reviews_daily` | Store app details, Steam review summary |
-| `mart_engagement` | `player_daily`, `current_game_metrics`, `games` | `players_hourly`, `catalog_daily` | Valve top-100 chart and current players, SteamSpy catalog page |
-| `mart_event_impact` | `game_events`, `player_daily`, `games` | `reviews_daily` (news), `players_hourly` | Steam news, Valve top-100 chart and current players |
+| `mart_engagement` | `player_daily`, `current_game_metrics`, `games` | `players_hourly`, `player_counts_hourly`, `catalog_daily` | Valve top-100 chart and current players, SteamSpy catalog page |
+| `mart_event_impact` | `game_events`, `player_daily`, `games` | `reviews_daily` (news), `players_hourly`, `player_counts_hourly` | Steam news, Valve top-100 chart and current players |
 
 ## Supporting tables
 
@@ -91,7 +92,8 @@ flowchart LR
 | `game_details`, `genres`, `categories`, `languages` and their links | Store app details | `refresh_hourly` | Store app details |
 | `tags`, `game_tags` | SteamSpy app details | `refresh_hourly` | SteamSpy app details |
 | `game_price_history` | Store price batches | `catalog_daily` | Store price batch |
-| `player_observations`, `player_daily` | top-100 chart and direct lookups | `players_hourly` | Valve top-100 chart, Valve current players |
+| `player_observations`, `player_daily` | top-100 chart and direct lookups | `players_hourly`, `player_counts_hourly` | Valve top-100 chart, Valve current players |
+| `player_hourly_roster` | `player_daily` (scheduled readings, top-100 ranks) and earlier lists, once per UTC day | `player_counts_hourly` | — |
 | `most_played_daily` | daily-peak leaderboard | `players_hourly` | Valve most played |
 | `store_events` | the Store's front page | `players_hourly` | Steam front page |
 | `review_observations` | review summaries: tracked games daily (`reviews_daily`), every other catalog game every `REVIEWS_REFRESH_DAYS` (`refresh_hourly`) | `reviews_daily`, `refresh_hourly` | Steam review summary |

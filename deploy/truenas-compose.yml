@@ -145,9 +145,13 @@ services:
       CATALOG_FROM_VALVE_CHARTS: "true"
       STEAMSPY_PAGE_INTERVAL_DAYS: "7"
       STEAM_STORE_COUNTRY: us
+      PLAYER_COUNTS_HOURLY_GAMES: "500"
+      PLAYER_COUNTS_EXPLORE_GAMES: "50"
+      PLAYER_COUNTS_DAILY: "true"
 
       PIPELINE_TIMEZONE: Europe/Prague
       JOB_PLAYERS_MINUTE: "7"
+      JOB_PLAYER_COUNTS_MINUTE: "10"
       JOB_REFRESH_MINUTE: "37"
       JOB_CATALOG_TIME: "20:00"
       JOB_REVIEWS_TIME: "20:30"
@@ -181,6 +185,9 @@ services:
       CATALOG_FROM_VALVE_CHARTS: "true"
       STEAMSPY_PAGE_INTERVAL_DAYS: "7"
       STEAM_STORE_COUNTRY: us
+      PLAYER_COUNTS_HOURLY_GAMES: "500"
+      PLAYER_COUNTS_EXPLORE_GAMES: "50"
+      PLAYER_COUNTS_DAILY: "true"
 
   dashboard:
     image: ghcr.io/infish/steam-data-pipeline:stable

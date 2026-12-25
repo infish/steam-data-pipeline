@@ -122,8 +122,20 @@
           "description": "Daily rollup of player_observations per game and UTC day, recomputed for the days each players run touches. Kept forever.",
           "columns": {
             "observation_date": "UTC date of the measurement time (source time when known, otherwise collection time).",
+            "measured_hours": "Distinct UTC hours with a count. 0 on days whose hourly rows were deleted before the column existed (V17).",
+            "scheduled_players": "Latest count in the game's fixed UTC hour, `CRC32(appid) % 24`; NULL when that hour has none.",
             "best_rank": "Best top-100 rank that day; NULL when only direct lookups.",
             "updated_at": "Load time of the run that last recomputed the row."
+          }
+        },
+        "player_hourly_roster": {
+          "description": "The games player_counts_hourly asks for every hour: one fixed list per UTC day, chosen by its first run (see jobs.md). Kept forever.",
+          "columns": {
+            "roster_date": "The UTC day the list is for.",
+            "roster_group": "`core` (ranked regulars), `explore` (ranked games on the list for one day) or `chart` (recent top-100 games, used until the catalog has been sampled).",
+            "score": "Highest `player_daily.scheduled_players` of the 7 days before; NULL for `chart` games.",
+            "coverage_days": "How many of those 7 days have a scheduled reading.",
+            "created_at": "Load time of the run that chose the list."
           }
         },
         "most_played_daily": {
@@ -189,11 +201,17 @@
           "description": "Per game and UTC day: peak and average players, 7-day rolling average, day- and week-over-week peak change, rank and its change, top-100 membership, entries and exits, 7-day volatility.",
           "columns": {
             "rank_change_dod": "Yesterday's best rank minus today's; positive means the game moved up.",
-            "volatility_7d_pct": "Coefficient of variation of the daily average over 7 days, in percent."
+            "avg_players_7d": "Average of the daily averages of the full days (at least 20 measured hours) in the last 7 days; NULL without one.",
+            "peak_change_pct_dod": "Change since yesterday: peaks of two full days, or scheduled readings of two scheduled-only days; NULL for any other pair.",
+            "peak_change_pct_wow": "The same against 7 days earlier.",
+            "volatility_7d_pct": "Coefficient of variation of the daily average over the full days of the last 7 days, in percent; NULL with fewer than two.",
+            "measured_hours": "Distinct UTC hours with a count that day.",
+            "scheduled_players": "Latest count in the game's fixed UTC hour; NULL when that hour has none.",
+            "scheduled_only": "Whether the day's only measured hour is the game's fixed hour."
           }
         },
         "mart_player_peak_hours": {
-          "description": "Per game: the most frequent hour (Prague time) of the daily player peak, over days with at least 12 hourly observations."
+          "description": "Per game: the most frequent hour (Prague time) of the daily player peak, over the days of the last 28 with at least 12 hourly observations."
         },
         "mart_review_trends": {
           "description": "Per tracked game and UTC day: total and new reviews, lifetime and 30-day positive share, and sentiment drift.",

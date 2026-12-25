@@ -96,7 +96,8 @@ if headline is not None:
 
 kpis = cached_read_sql("""
     WITH latest_run AS (
-        SELECT MAX(run_id) AS run_id FROM player_observations
+        SELECT MAX(run_id) AS run_id FROM pipeline_runs
+        WHERE job_name = 'players_hourly' AND status = 'SUCCESS'
     )
     SELECT
         (SELECT COUNT(*) FROM games) AS games_tracked,
@@ -122,7 +123,8 @@ player_runs = cached_read_sql("""
                     observations.collected_at) AS measured_at
     FROM player_observations AS observations
     JOIN (
-        SELECT DISTINCT run_id FROM player_observations
+        SELECT run_id FROM pipeline_runs
+        WHERE job_name = 'players_hourly' AND status = 'SUCCESS'
         ORDER BY run_id DESC LIMIT 2
     ) AS latest_two
         ON latest_two.run_id = observations.run_id
@@ -164,8 +166,8 @@ players.metric(
     border=True,
     help=(
         f"{format_number(kpis['players_now'])} players: the sum of Valve's "
-        "current-player counts for the catalog games in the latest hourly "
-        "run, measured at "
+        "current-player counts for the top-100 and tracked games in the "
+        "latest hourly run, not every game in the catalog, measured at "
         f"{format_prague_time(kpis['players_measured_at'])}."
         f"{compared_note}"
     ),
@@ -211,7 +213,8 @@ with left:
             FROM player_observations AS observations
             JOIN games ON games.appid = observations.appid
             WHERE observations.run_id = (
-                SELECT MAX(run_id) FROM player_observations
+                SELECT MAX(run_id) FROM pipeline_runs
+                WHERE job_name = 'players_hourly' AND status = 'SUCCESS'
             )
             ORDER BY observations.current_players DESC
             LIMIT 15
@@ -272,9 +275,13 @@ with right:
              AND previous.observation_date
                  = trends.observation_date - INTERVAL 7 DAY
             WHERE trends.observation_date = (
+                -- Today is not a full day yet, so it has no change.
                 SELECT MAX(observation_date) FROM mart_player_trends
+                WHERE observation_date < UTC_DATE()
             )
               AND trends.peak_change_pct_wow IS NOT NULL
+              -- A single count is not a daily peak: only full days here.
+              AND NOT trends.scheduled_only
         """)
         compared = 0
         if not movers.empty:
@@ -339,7 +346,10 @@ with right:
                 f"{MOVERS_MIN_PRIOR_PEAK:,} players. {compared:,} games "
                 "compared."
             )
-            st.caption("Blue: rose; red: fell.")
+            st.caption(
+                "Blue: rose; red: fell. Games counted once a day are left "
+                "out."
+            )
 
 st.markdown("#### Explore further")
 links = st.columns(5)

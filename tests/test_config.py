@@ -5,6 +5,9 @@ from unittest.mock import patch
 from config import (
     get_catalog_from_valve_charts,
     get_details_refresh_days,
+    get_player_counts_daily,
+    get_player_counts_explore_games,
+    get_player_counts_hourly_games,
     get_quiet_reviews_refresh_days,
     get_refresh_budget_minutes,
     get_refresh_max_requests,
@@ -33,6 +36,18 @@ class CatalogSettingsTests(unittest.TestCase):
             # Per-run counts are derived unless overridden (ADR 6).
             self.assertIsNone(get_store_details_per_run())
             self.assertIsNone(get_review_summaries_per_run())
+            self.assertEqual(get_player_counts_hourly_games(), 500)
+            self.assertEqual(get_player_counts_explore_games(), 50)
+            self.assertTrue(get_player_counts_daily())
+
+    def test_player_counts_can_be_switched_off(self):
+        with patch.dict(os.environ, {"PLAYER_COUNTS_HOURLY_GAMES": "0",
+                                     "PLAYER_COUNTS_DAILY": "false"}):
+            self.assertEqual(get_player_counts_hourly_games(), 0)
+            # More explorers than hourly games is not an error: turning the
+            # hourly games off needs no second setting.
+            self.assertEqual(get_player_counts_explore_games(), 50)
+            self.assertFalse(get_player_counts_daily())
 
     def test_empty_overrides_count_as_unset(self):
         with patch.dict(os.environ, {"STORE_DETAILS_PER_RUN": "",
@@ -75,6 +90,9 @@ class CatalogSettingsTests(unittest.TestCase):
             ("REFRESH_BUDGET_MINUTES", "19"),
             ("REFRESH_BUDGET_MINUTES", "soon"),
             ("STEAMSPY_PAGES", "21"),
+            ("PLAYER_COUNTS_HOURLY_GAMES", "601"),
+            ("PLAYER_COUNTS_EXPLORE_GAMES", "601"),
+            ("PLAYER_COUNTS_DAILY", "sometimes"),
         ):
             getter = {
                 "CATALOG_FROM_VALVE_CHARTS": get_catalog_from_valve_charts,
@@ -87,6 +105,10 @@ class CatalogSettingsTests(unittest.TestCase):
                 "REFRESH_MAX_REQUESTS": get_refresh_max_requests,
                 "REFRESH_BUDGET_MINUTES": get_refresh_budget_minutes,
                 "STEAMSPY_PAGES": get_steamspy_pages,
+                "PLAYER_COUNTS_HOURLY_GAMES": get_player_counts_hourly_games,
+                "PLAYER_COUNTS_EXPLORE_GAMES":
+                    get_player_counts_explore_games,
+                "PLAYER_COUNTS_DAILY": get_player_counts_daily,
             }[name]
 
             with patch.dict(os.environ, {name: value}):
