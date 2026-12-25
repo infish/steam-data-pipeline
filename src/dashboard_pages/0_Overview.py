@@ -166,8 +166,8 @@ players.metric(
     border=True,
     help=(
         f"{format_number(kpis['players_now'])} players: the sum of Valve's "
-        "current-player counts for the catalog games in the latest hourly "
-        "run, measured at "
+        "current-player counts for the top-100 and tracked games in the "
+        "latest hourly run, not every game in the catalog, measured at "
         f"{format_prague_time(kpis['players_measured_at'])}."
         f"{compared_note}"
     ),
@@ -275,7 +275,9 @@ with right:
              AND previous.observation_date
                  = trends.observation_date - INTERVAL 7 DAY
             WHERE trends.observation_date = (
+                -- Today is not a full day yet, so it has no change.
                 SELECT MAX(observation_date) FROM mart_player_trends
+                WHERE observation_date < UTC_DATE()
             )
               AND trends.peak_change_pct_wow IS NOT NULL
         """)
@@ -342,7 +344,10 @@ with right:
                 f"{MOVERS_MIN_PRIOR_PEAK:,} players. {compared:,} games "
                 "compared."
             )
-            st.caption("Blue: rose; red: fell.")
+            st.caption(
+                "Blue: rose; red: fell. A game counted once a day is "
+                "compared by that count."
+            )
 
 st.markdown("#### Explore further")
 links = st.columns(5)

@@ -27,6 +27,7 @@ flowchart LR
 
     subgraph jobs["Jobs (in-process scheduler)"]
         players["players_hourly<br>every hour at :07"]
+        counts["player_counts_hourly<br>every hour at :10"]
         refresh["refresh_hourly<br>every hour at :37"]
         catalog["catalog_daily<br>20:00"]
         reviews["reviews_daily<br>20:30"]
@@ -59,6 +60,7 @@ and the dashboard.
 | Job | When | What it does |
 | --- | --- | --- |
 | `players_hourly` | every hour at :07 | Valve's top-100 chart and daily-peak leaderboard, direct lookups for tracked games; charted games join the catalog |
+| `player_counts_hourly` | every hour at :10 | direct player counts, one game at a time: 500 games every hour (450 regulars and 50 that change daily), every other game once a day at its own fixed hour |
 | `refresh_hourly` | every hour at :37 | Store details, tags and review summaries for a slice of the catalog, sized by a time budget per API (`REFRESH_BUDGET_MINUTES`), so every game is refreshed every 7 days and gets a daily review count |
 | `catalog_daily` | 20:00 Prague | prices for every catalog game (price history), weekly SteamSpy catalog check |
 | `reviews_daily` | 20:30 Prague | review history and news for tracked games |
@@ -107,7 +109,11 @@ Details: [jobs](docs/jobs.md), [request budget](docs/request_budget.md),
   pipeline's own work — [`docs/scale.md`](docs/scale.md),
   [ADR 6](docs/adr/0006-5000-game-catalog-with-hourly-refresh.md),
   [ADR 7](docs/adr/0007-time-budgeted-refresh-per-api.md).
-- **Data observability**: freshness, volume, staleness, duplicate rates,
+- **Fair sampling**: which games are counted every hour is decided only by
+  each game's count at its own fixed hour, so being asked more often cannot
+  improve a rank — [`src/jobs/player_roster.py`](src/jobs/player_roster.py),
+  [ADR 8](docs/adr/0008-direct-player-counts.md).
+- **Data observability**: freshness, volume, player coverage, staleness, duplicate rates,
   schema drift, refresh cycle, table invariants and mart tests stored after
   every run —
   [`src/quality/checks.py`](src/quality/checks.py),
@@ -143,7 +149,7 @@ progress.
 | Page | Shows |
 | --- | --- |
 | Overview | a banner naming anything overdue, when players were last measured, players right now, catalog size and Store-details coverage, most played, biggest weekly moves among games with at least 2,000 players; click a game to open its details |
-| Game detail | when players and reviews were last measured, Store attributes and tags, daily and hourly players with patch markers, review sentiment, price history |
+| Game detail | when players and reviews were last measured, Store attributes and tags, daily and hourly players with patch markers (averages only for fully measured days; one line for games counted once a day), review sentiment, price history |
 | Market explorer | genre and tag summaries, release years, free versus paid |
 | Trends | Steam activity by hour and weekday, top-100 climbers and fallers, sales and the deepest discounts at the last price check, review mood, players after an update |
 | Pipeline | a "Needs attention" list in plain words, job health, run durations and steps, source freshness, failing checks, request budget |
@@ -245,7 +251,7 @@ Compose, `unittest`, GitHub Actions and GHCR.
 │   ├── reprocess.py          rebuild a run from its stored raw responses
 │   ├── scheduler.py          in-process scheduler
 │   └── config.py             environment configuration
-├── scripts/                  data dictionary generator
+├── scripts/                  data dictionary generator, scale test, player roster report
 ├── tests/
 │   ├── fixtures/sources/     recorded API responses (see docs/sources.md)
 │   ├── integration/          tests against a real MySQL (INTEGRATION_DB=1)

@@ -212,7 +212,11 @@ class OverviewTests(unittest.TestCase):
             "with a prior peak of at least 2,000 players. 2 games compared.",
             captions,
         )
-        self.assertIn("Blue: rose; red: fell.", captions)
+        self.assertIn(
+            "Blue: rose; red: fell. A game counted once a day is compared "
+            "by that count.",
+            captions,
+        )
 
     def test_biggest_moves_with_only_small_games_keeps_waiting_message(self):
         weekly = pd.DataFrame({
@@ -313,6 +317,27 @@ class OverviewTests(unittest.TestCase):
         for query in snapshots:
             self.assertIn("job_name = 'players_hourly'", query)
             self.assertNotIn("run_id) FROM player_observations", query)
+
+    def test_biggest_moves_uses_the_newest_completed_day(self):
+        queries = []
+        fake = fake_read_sql(checks(FRESH))
+
+        def recording(query, params=()):
+            queries.append(query)
+            return fake(query, params)
+
+        with patch(f"{__name__}.fake_read_sql",
+                   lambda *args, **kwargs: recording):
+            self.run_page(checks(FRESH))
+
+        (movers,) = [q for q in queries if "prior_peak" in q]
+        self.assertIn("WHERE observation_date < UTC_DATE()", movers)
+
+    def test_players_right_now_says_which_games_it_covers(self):
+        app = self.run_page(checks(FRESH))
+        (players,) = [m for m in app.metric if m.label == "Players right now"]
+
+        self.assertIn("top-100 and tracked games", players.help)
 
     def test_opening_overview_opens_no_game(self):
         app = self.run_page(checks(FRESH))
