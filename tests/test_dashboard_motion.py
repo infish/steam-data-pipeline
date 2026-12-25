@@ -55,7 +55,7 @@ class JobStatesTests(unittest.TestCase):
     def test_every_current_job_has_a_bubble_in_a_fixed_order(self):
         self.assertEqual(
             [state["letter"] for state in job_states(self.latest(), {}, NOW)],
-            ["C", "P", "R", "V"]
+            ["C", "P", "N", "R", "V"]
         )
 
     def test_a_job_without_runs_is_idle(self):

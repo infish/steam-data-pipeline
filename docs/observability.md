@@ -179,6 +179,7 @@ the job's own steps, for example:
 | --- | --- |
 | `catalog_daily` | `fetch_catalog`, `backfill_tracked`, `validate`, `load_games`, `load_snapshots`, `load_company_links`, `store_details_and_tags`, `prices`, `raw_retention` |
 | `players_hourly` | `fetch_players`, `load_observations`, `daily_rollup`, `most_played`, `store_event`, `hourly_retention` |
+| `player_counts_hourly` | `plan`, `fetch_counts`, `load_observations`, `daily_rollup` |
 | `reviews_daily` | `fetch_summaries`, `load_summaries`, `histograms`, `news` |
 
 Inside `marts` is one step per mart file plus `mart_tests`; inside `checks`

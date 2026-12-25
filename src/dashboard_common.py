@@ -184,7 +184,8 @@ def cache_note():
 # Jobs the scheduler runs today. Older job names (daily_legacy, from before
 # the split into jobs) stay in the run history but get no status badge.
 CURRENT_JOBS = (
-    "catalog_daily", "players_hourly", "refresh_hourly", "reviews_daily",
+    "catalog_daily", "players_hourly", "player_counts_hourly",
+    "refresh_hourly", "reviews_daily",
 )
 
 

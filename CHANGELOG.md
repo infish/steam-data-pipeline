@@ -4,6 +4,18 @@ This file records user-visible changes to the Steam data pipeline.
 
 ## Unreleased
 
+### Added
+
+- A new job, `player_counts_hourly`, asks Valve for player counts one game at
+  a time, so games outside the top 100 are counted too. It runs every hour at
+  :10. Games that were in the top 100 in the last week are asked every hour,
+  every other game in the catalog once a day at its own fixed hour.
+- A run that could not count every game that was due says so in a warning, and
+  the games it missed go first the next day.
+- New settings: `PLAYER_COUNTS_HOURLY_GAMES` (default 500, 0 switches it off),
+  `PLAYER_COUNTS_DAILY` (default true) and `JOB_PLAYER_COUNTS_MINUTE` (default
+  10).
+
 ### Changed
 
 - The player summary tables rebuild only recent days after each job, so they

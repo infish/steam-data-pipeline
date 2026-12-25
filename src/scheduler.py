@@ -20,6 +20,9 @@ from main import run_pipeline
 
 DEFAULT_TIMEZONE = "Europe/Prague"
 DEFAULT_PLAYERS_MINUTE = 7
+# Right after the players job, whose games it skips. A full run takes about
+# 16 minutes, so it ends before the refresh.
+DEFAULT_PLAYER_COUNTS_MINUTE = 10
 # Half an hour after the players job, so the two never queue behind each
 # other (ADR 6).
 DEFAULT_REFRESH_MINUTE = 37
@@ -138,11 +141,15 @@ def get_schedule_config():
     )
 
     players_minute = parse_minute("JOB_PLAYERS_MINUTE", DEFAULT_PLAYERS_MINUTE)
+    player_counts_minute = parse_minute(
+        "JOB_PLAYER_COUNTS_MINUTE", DEFAULT_PLAYER_COUNTS_MINUTE
+    )
     refresh_minute = parse_minute("JOB_REFRESH_MINUTE", DEFAULT_REFRESH_MINUTE)
 
     jobs = [
         ScheduledJob("catalog_daily", daily_at(*catalog_time)),
         ScheduledJob("players_hourly", hourly_at(players_minute)),
+        ScheduledJob("player_counts_hourly", hourly_at(player_counts_minute)),
         ScheduledJob("refresh_hourly", hourly_at(refresh_minute)),
         ScheduledJob("reviews_daily", daily_at(*reviews_time)),
     ]

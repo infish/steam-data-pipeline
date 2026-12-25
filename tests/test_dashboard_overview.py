@@ -7,11 +7,20 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 import dashboard_common
-from dashboard_style import STEAM_BLUE_CSS
+from dashboard_common import CURRENT_JOBS
+from dashboard_motion import JOB_INFO, JOB_LETTERS
+from dashboard_style import (
+    JOB_EXPECTED_HOURS,
+    JOB_SLOTS,
+    JOB_SYMBOLS,
+    STEAM_BLUE_CSS,
+)
+from jobs.registry import JOBS as PIPELINE_JOBS
 
 NOW = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
 MEASURED = datetime(2026, 12, 19, 16, 37)  # 17:37 in Prague.
-JOBS = ("catalog_daily", "players_hourly", "refresh_hourly", "reviews_daily")
+JOBS = ("catalog_daily", "players_hourly", "player_counts_hourly",
+        "refresh_hourly", "reviews_daily")
 CHECK_COLUMNS = [
     "check_name", "target", "status", "observed_value", "threshold",
     "details", "run_id", "checked_at", "times_7d",
@@ -20,13 +29,13 @@ CHECK_COLUMNS = [
 
 def healthy_runs():
     return pd.DataFrame({
-        "run_id": [4, 3, 2, 1],
+        "run_id": [5, 4, 3, 2, 1],
         "job_name": list(JOBS),
-        "status": ["SUCCESS"] * 4,
-        "rows_loaded": [10] * 4,
-        "started_at": [NOW - timedelta(minutes=12)] * 4,
-        "finished_at": [NOW - timedelta(minutes=10)] * 4,
-        "warning_message": [None] * 4,
+        "status": ["SUCCESS"] * 5,
+        "rows_loaded": [10] * 5,
+        "started_at": [NOW - timedelta(minutes=12)] * 5,
+        "finished_at": [NOW - timedelta(minutes=10)] * 5,
+        "warning_message": [None] * 5,
     })
 
 
@@ -270,6 +279,40 @@ class OverviewTests(unittest.TestCase):
             "cursor: pointer" in element.proto.body
             for element in app.get("html")
         ))
+
+    def test_every_current_job_has_a_bubble_a_color_and_a_deadline(self):
+        for described in (CURRENT_JOBS, JOB_LETTERS, JOB_INFO, JOB_SLOTS,
+                          JOB_EXPECTED_HOURS):
+            self.assertEqual(set(described), set(PIPELINE_JOBS))
+
+        self.assertEqual(len(set(JOB_LETTERS.values())), len(JOB_LETTERS))
+        # Jobs that share a color differ in their marker.
+        marks = {
+            (JOB_SLOTS[job], JOB_SYMBOLS.get(job, "circle"))
+            for job in PIPELINE_JOBS
+        }
+        self.assertEqual(len(marks), len(PIPELINE_JOBS))
+
+    def test_the_player_snapshot_comes_from_players_hourly(self):
+        # player_counts_hourly stores counts too, three minutes later.
+        queries = []
+        fake = fake_read_sql(checks(FRESH))
+
+        def recording(query, params=()):
+            queries.append(query)
+            return fake(query, params)
+
+        with patch(f"{__name__}.fake_read_sql",
+                   lambda *args, **kwargs: recording):
+            app = self.run_page(checks(FRESH))
+
+        self.assertEqual(len(app.exception), 0)
+        snapshots = [q for q in queries if "player_observations" in q]
+        self.assertEqual(len(snapshots), 3)
+
+        for query in snapshots:
+            self.assertIn("job_name = 'players_hourly'", query)
+            self.assertNotIn("run_id) FROM player_observations", query)
 
     def test_opening_overview_opens_no_game(self):
         app = self.run_page(checks(FRESH))

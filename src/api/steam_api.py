@@ -80,6 +80,10 @@ STORE_REQUEST_INTERVAL_SECONDS = 2.1
 # step below the fastest rate tested (docs/sources.md, rate limits).
 REVIEWS_INTERVAL_SECONDS = 1.2
 
+# One game's player count (GetNumberOfCurrentPlayers) has no published
+# keyless limit either; use the pace that works for review summaries.
+PLAYERS_INTERVAL_SECONDS = 1.2
+
 # SteamSpy allows one request=all page per 60 seconds.
 STEAMSPY_PAGE_INTERVAL_SECONDS = 61
 
@@ -89,6 +93,7 @@ API_INTERVALS = {
     "steamspy_all": STEAMSPY_PAGE_INTERVAL_SECONDS,
     "store": STORE_REQUEST_INTERVAL_SECONDS,
     "reviews": REVIEWS_INTERVAL_SECONDS,
+    "players": PLAYERS_INTERVAL_SECONDS,
 }
 
 # The SteamSpy catalog fields run_pipeline reads from a page row.
@@ -636,6 +641,54 @@ def get_player_measurements(session, store=None, tracked=None):
             )
 
     return list(measurements.values()), warnings
+
+
+def get_player_counts(session, appids, store=None, pace=None,
+                      keep_going=None):
+    """Return (measurements, without_count, warnings), one request per game.
+
+    without_count are the games Valve has no count for (HTTP 404), which is
+    normal for some. Any other failure skips the game with a warning. The
+    loop is paced and stops early like get_review_summaries.
+    """
+    store = store or MemoryRawStore()
+    measurements = []
+    without_count = []
+    warnings = []
+    streak = FailureStreak()
+
+    for done, appid in enumerate(appids):
+        reason = (
+            "run time limit" if keep_going and not keep_going()
+            else f"{streak.limit} failed requests in a row"
+            if streak.tripped else None
+        )
+
+        if reason:
+            warnings.append(stopped_early(
+                "player counts", done, len(appids), reason
+            ))
+            break
+
+        if pace:
+            pace()
+
+        try:
+            measurements.append(fetch_current_players(session, store, appid))
+            streak.record()
+        except ENRICHMENT_ERRORS as error:
+            streak.record(error)
+            response = getattr(error, "response", None)
+
+            if getattr(response, "status_code", None) == 404:
+                without_count.append(appid)
+            else:
+                warnings.append(
+                    f"Valve player lookup failed for app {appid}, "
+                    f"skipped: {error}"
+                )
+
+    return measurements, without_count, warnings
 
 
 def get_review_summaries(session, appids, store=None, pace=None,

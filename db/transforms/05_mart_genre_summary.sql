@@ -1,8 +1,8 @@
 -- mart_genre_summary
 -- Grain: one row per Store genre with at least one game.
 -- Sources: game_genres, genres, game_details (Store), review_observations
--- (each game's latest Steam review summary), player_observations (latest
--- players run), games.
+-- (each game's latest Steam review summary), player_observations and
+-- pipeline_runs (latest players_hourly run), games.
 -- Refresh: rebuilt after every job.
 -- avg_review_score is the average Steam positive share (each game's latest
 -- review summary; games without one are left out). SteamSpy's frozen review
@@ -21,7 +21,10 @@ WITH latest_players AS (
     SELECT appid, current_players
     FROM player_observations
     WHERE source = 'top100'
-      AND run_id = (SELECT MAX(run_id) FROM player_observations)
+      AND run_id = (
+          SELECT MAX(run_id) FROM pipeline_runs
+          WHERE job_name = 'players_hourly' AND status = 'SUCCESS'
+      )
 ),
 game_facts AS (
     SELECT

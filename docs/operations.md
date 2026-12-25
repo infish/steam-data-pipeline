@@ -80,8 +80,11 @@ Collection settings use these defaults:
 | `REVIEW_SUMMARIES_PER_RUN` | empty | Optional fixed number of review summaries per refresh run instead of the derived one (0–300) |
 | `STEAM_STORE_COUNTRY` | `us` | Store country code; sets the price currency |
 | `PLAYER_HOURLY_RETENTION_DAYS` | `90` | Days to keep hourly player observations; daily rollups are kept forever |
+| `PLAYER_COUNTS_HOURLY_GAMES` | `500` | Games `player_counts_hourly` asks for every hour, 0–600; 0 switches the hourly part off |
+| `PLAYER_COUNTS_DAILY` | `true` | Whether `player_counts_hourly` asks for every other catalog game once a day, each at its own fixed UTC hour |
 | `PIPELINE_TIMEZONE` | `Europe/Prague` | Timezone of the job schedule |
 | `JOB_PLAYERS_MINUTE` | `7` | Minute past every hour for `players_hourly` |
+| `JOB_PLAYER_COUNTS_MINUTE` | `10` | Minute past every hour for `player_counts_hourly`; keep it after `players_hourly`, whose games it skips |
 | `JOB_REFRESH_MINUTE` | `37` | Minute past every hour for `refresh_hourly` (Store details, tags and review summaries in slices) |
 | `JOB_CATALOG_TIME` | `20:00` | Local time for `catalog_daily` |
 | `JOB_REVIEWS_TIME` | `20:30` | Local time for `reviews_daily` |
@@ -124,7 +127,8 @@ interfaces. Restrict it with a firewall or change the mapping to
 
 ## Run jobs manually
 
-Run all four jobs once, in order (catalog, players, refresh, reviews):
+Run all five jobs once, in order (catalog, players, player counts, refresh,
+reviews). The player counts alone take up to 20 minutes:
 
 ```bash
 docker compose run --rm pipeline

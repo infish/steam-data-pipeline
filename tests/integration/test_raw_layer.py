@@ -96,6 +96,8 @@ class RawLayerIntegrationTests(IntegrationTestCase):
                     "valve_most_played": 1,
                     "steam_front_page": 1,
                 },
+                # Switched off in the baseline (base.py).
+                "player_counts_hourly": {},
                 "refresh_hourly": {
                     "steamspy_appdetails": 4,
                     "store_appdetails": 4,
@@ -290,6 +292,8 @@ class RawLayerIntegrationTests(IntegrationTestCase):
         runs = self.run_pipeline({
             "steam_review_summary:620": (502, {"error": "bad gateway"})
         })
+        # It asked for nothing here; test_player_counts.py reprocesses it.
+        del runs["player_counts_hourly"]
         before = self.loaded_rows(runs)
         raw_count = self.count("raw_api_responses")
 
@@ -348,6 +352,7 @@ class RawLayerIntegrationTests(IntegrationTestCase):
 
     def test_reprocessing_ignores_later_changes_to_the_tracked_games(self):
         runs = self.run_pipeline()
+        del runs["player_counts_hourly"]  # asked for nothing
         before = self.loaded_rows(runs)
 
         # 620 and 427520 (off the SteamSpy page) removed, 570 added.

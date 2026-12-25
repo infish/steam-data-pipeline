@@ -1,8 +1,8 @@
 -- mart_tag_summary
 -- Grain: one row per SteamSpy user tag with at least one game.
 -- Sources: game_tags, tags, game_details (Store), review_observations
--- (each game's latest Steam review summary), player_observations (latest
--- players run), games.
+-- (each game's latest Steam review summary), player_observations and
+-- pipeline_runs (latest players_hourly run), games.
 -- Refresh: rebuilt after every job.
 -- Same measures as mart_genre_summary, plus the tag's total SteamSpy votes.
 DELETE FROM mart_tag_summary;
@@ -17,7 +17,10 @@ WITH latest_players AS (
     SELECT appid, current_players
     FROM player_observations
     WHERE source = 'top100'
-      AND run_id = (SELECT MAX(run_id) FROM player_observations)
+      AND run_id = (
+          SELECT MAX(run_id) FROM pipeline_runs
+          WHERE job_name = 'players_hourly' AND status = 'SUCCESS'
+      )
 ),
 game_facts AS (
     SELECT

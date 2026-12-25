@@ -9,6 +9,7 @@ from urllib3.exceptions import MaxRetryError, ReadTimeoutError
 from urllib3.util.retry import RequestHistory
 
 from api.steam_api import (
+    API_INTERVALS,
     CATALOG_ROW_FIELDS,
     CONSECUTIVE_FAILURE_LIMIT,
     REQUEST_TIMEOUT,
@@ -25,6 +26,7 @@ from api.steam_api import (
     fetch_news,
     fetch_review_summary,
     get_most_played,
+    get_player_counts,
     get_player_measurements,
     get_review_summaries,
     get_store_event,
@@ -451,6 +453,53 @@ class PlayerMeasurementTests(unittest.TestCase):
         )
         self.assertEqual(len(warnings), 1)
         self.assertIn("player lookup failed for app 620", warnings[0])
+
+
+class PlayerCountTests(unittest.TestCase):
+    def test_counts_games_without_a_count_and_failures_are_kept_apart(self):
+        counts, without_count, warnings = get_player_counts(
+            session_with(players(12), failing(404), players(0), failing(502)),
+            [10, 20, 30, 40]
+        )
+
+        self.assertEqual(
+            [(row["appid"], row["current_players"]) for row in counts],
+            [(10, 12), (30, 0)]
+        )
+        self.assertEqual(without_count, [20])
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("lookup failed for app 40", warnings[0])
+
+    def test_refusals_in_a_row_stop_the_loop(self):
+        session = session_with(*[failing(429)] * 10)
+
+        counts, _, warnings = get_player_counts(session, list(range(1, 11)))
+
+        self.assertEqual(counts, [])
+        self.assertEqual(session.get.call_count, CONSECUTIVE_FAILURE_LIMIT)
+        self.assertIn("Stopped player counts early", warnings[-1])
+
+    def test_a_game_without_a_count_is_not_a_refusal(self):
+        # 4 refusals, a 404 (the API is up), 4 more: no stop.
+        session = session_with(*[failing(429)] * 4, failing(404),
+                               *[failing(429)] * 4)
+
+        get_player_counts(session, list(range(1, 10)))
+
+        self.assertEqual(session.get.call_count, 9)
+
+    def test_requests_are_paced_and_stop_at_the_time_limit(self):
+        paced = []
+        calls = iter([True, False])
+
+        counts, _, warnings = get_player_counts(
+            session_with(players(1)), [1, 2, 3],
+            pace=lambda: paced.append(1), keep_going=lambda: next(calls)
+        )
+
+        self.assertEqual((len(counts), len(paced)), (1, 1))
+        self.assertIn("(run time limit): 1 of 3 done", warnings[-1])
+        self.assertEqual(API_INTERVALS["players"], 1.2)
 
 
 class ReviewSummaryTests(unittest.TestCase):

@@ -241,14 +241,31 @@ def get_tag_refresh_days():
     return value
 
 
-def get_catalog_from_valve_charts():
-    """Whether games seen in Valve's charts join the catalog (ADR 5)."""
-    value = get_env("CATALOG_FROM_VALVE_CHARTS", "true").strip().lower()
+def get_switch(name, default):
+    """An on/off setting; default is "true" or "false"."""
+    value = get_env(name, default).strip().lower()
 
     if value not in {"true", "false", "1", "0", "yes", "no"}:
-        raise ValueError("CATALOG_FROM_VALVE_CHARTS must be true or false")
+        raise ValueError(f"{name} must be true or false")
 
     return value in {"true", "1", "yes"}
+
+
+def get_catalog_from_valve_charts():
+    """Whether games seen in Valve's charts join the catalog (ADR 5)."""
+    return get_switch("CATALOG_FROM_VALVE_CHARTS", "true")
+
+
+def get_player_counts_hourly_games():
+    """Games player_counts_hourly asks for every hour; 0 switches it off."""
+    value = optional_count("PLAYER_COUNTS_HOURLY_GAMES", 600)
+    return 500 if value is None else value
+
+
+def get_player_counts_daily():
+    """Whether player_counts_hourly asks for every other catalog game once a
+    day."""
+    return get_switch("PLAYER_COUNTS_DAILY", "true")
 
 
 def get_steamspy_page_interval_days():

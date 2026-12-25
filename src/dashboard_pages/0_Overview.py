@@ -96,7 +96,8 @@ if headline is not None:
 
 kpis = cached_read_sql("""
     WITH latest_run AS (
-        SELECT MAX(run_id) AS run_id FROM player_observations
+        SELECT MAX(run_id) AS run_id FROM pipeline_runs
+        WHERE job_name = 'players_hourly' AND status = 'SUCCESS'
     )
     SELECT
         (SELECT COUNT(*) FROM games) AS games_tracked,
@@ -122,7 +123,8 @@ player_runs = cached_read_sql("""
                     observations.collected_at) AS measured_at
     FROM player_observations AS observations
     JOIN (
-        SELECT DISTINCT run_id FROM player_observations
+        SELECT run_id FROM pipeline_runs
+        WHERE job_name = 'players_hourly' AND status = 'SUCCESS'
         ORDER BY run_id DESC LIMIT 2
     ) AS latest_two
         ON latest_two.run_id = observations.run_id
@@ -211,7 +213,8 @@ with left:
             FROM player_observations AS observations
             JOIN games ON games.appid = observations.appid
             WHERE observations.run_id = (
-                SELECT MAX(run_id) FROM player_observations
+                SELECT MAX(run_id) FROM pipeline_runs
+                WHERE job_name = 'players_hourly' AND status = 'SUCCESS'
             )
             ORDER BY observations.current_players DESC
             LIMIT 15
