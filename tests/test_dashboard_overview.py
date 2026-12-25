@@ -213,8 +213,7 @@ class OverviewTests(unittest.TestCase):
             captions,
         )
         self.assertIn(
-            "Blue: rose; red: fell. A game counted once a day is compared "
-            "by that count.",
+            "Blue: rose; red: fell. Games counted once a day are left out.",
             captions,
         )
 
@@ -332,6 +331,8 @@ class OverviewTests(unittest.TestCase):
 
         (movers,) = [q for q in queries if "prior_peak" in q]
         self.assertIn("WHERE observation_date < UTC_DATE()", movers)
+        # Only full days: a single count is not a daily peak.
+        self.assertIn("AND NOT trends.scheduled_only", movers)
 
     def test_players_right_now_says_which_games_it_covers(self):
         app = self.run_page(checks(FRESH))

@@ -107,6 +107,8 @@ class PlayersJobIntegrationTests(IntegrationTestCase):
         self.assertEqual(row["observation_count"], 2)
         self.assertEqual(row["measured_hours"], 1)
         self.assertEqual(row["scheduled_players"], 200)
+        # The hour weighs as much as any other, by its newest count.
+        self.assertEqual(float(row["avg_players"]), 200.0)
 
         # The same measurement time: the later run wins.
         self.run_players_at(hour.replace(minute=40), 250)

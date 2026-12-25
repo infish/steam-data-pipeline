@@ -52,7 +52,11 @@ Valve publishes no limit for requests without a key. The job uses the pace
 that already works for review summaries on the same server, one request per
 1.2 seconds, and stops a run after five refusals in a row. A run makes at
 most 900 requests (18 minutes) and has a time limit of 20 minutes, so it ends
-before `refresh_hourly` starts at :37.
+before `refresh_hourly` starts at :37. The 900 are games asked, not HTTP
+attempts: a failed request is retried up to twice, at least 5 seconds apart,
+so attempts never come faster than the pace, and in 20 minutes a run makes
+about 1,000 of them at most. Every attempt is recorded and counted in the
+request budget.
 
 ### Storage
 

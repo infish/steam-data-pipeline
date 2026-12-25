@@ -38,16 +38,17 @@ class PlayerRosterTestCase(IntegrationTestCase):
                 (appid, f"Game {appid}", DAY - timedelta(days=60), DAY)
             )
 
-    def add_day(self, appid, days_ago, scheduled, peak=None, rank=None):
+    def add_day(self, appid, days_ago, scheduled, peak=None, rank=None,
+                hours=1):
         """A player_daily row that many days before DAY."""
         peak = max(peak or 0, scheduled or 0)
         self.execute(
             "INSERT INTO player_daily (appid, observation_date, peak_players,"
             " avg_players, min_players, observation_count, measured_hours,"
             " scheduled_players, best_rank, updated_at)"
-            " VALUES (%s, %s, %s, 0, 0, 1, 1, %s, %s, %s)",
-            (appid, DAY.date() - timedelta(days=days_ago), peak, scheduled,
-             rank, DAY)
+            " VALUES (%s, %s, %s, 0, 0, 1, %s, %s, %s, %s)",
+            (appid, DAY.date() - timedelta(days=days_ago), peak, hours,
+             scheduled, rank, DAY)
         )
 
     def choose(self, hourly, explore, days_later=0):
@@ -303,11 +304,11 @@ class RosterReportTests(PlayerRosterTestCase):
         self.add_day(4, 3, 100)
         self.choose(3, 1, days_later=-2)
 
-        self.add_day(1, 2, 1000, peak=1500)
-        self.add_day(2, 2, 900, peak=1300)
+        self.add_day(1, 2, 1000, peak=1500, hours=24)
+        self.add_day(2, 2, 900, peak=1300, hours=24)
         # The explorer's reading is under the cutoff of 900, its peak above
         # both the cutoff and the weakest core peak.
-        self.add_day(3, 2, 850, peak=1400)
+        self.add_day(3, 2, 850, peak=1400, hours=24)
         self.add_day(4, 2, 2000)
         self.execute(
             "UPDATE player_daily SET scheduled_players = 1050"
@@ -369,6 +370,34 @@ class RosterReportTests(PlayerRosterTestCase):
             "| 2026-10-08 | 1 | 0 | 6 of 9 | 3 | 2 | 7 | 12.0 |",
         ):
             self.assertIn(expected, text)
+
+    def explored(self, core_hours, explorer_hours):
+        """The exploring lines for one day: core games 1 and 2, explorer 3."""
+        self.add_games(1, 2, 3)
+        for appid, score in ((1, 1000), (2, 900), (3, 800)):
+            self.add_day(appid, 2, score)
+        self.choose(3, 1, days_later=-1)
+        self.add_day(1, 1, 1000, peak=1500, hours=24)
+        self.add_day(2, 1, 900, peak=1300, hours=core_hours)
+        self.add_day(3, 1, 850, peak=1400, hours=explorer_hours)
+        connection = get_connection()
+
+        try:
+            return roster_report.report(connection.cursor(), DAY.date(), 7)
+        finally:
+            connection.close()
+
+    def test_an_explorer_without_a_full_day_is_not_judged(self):
+        text = self.explored(core_hours=20, explorer_hours=19)
+
+        self.assertIn("Peak above the lowest core score: 0 of 0", text)
+        self.assertIn("core games' peaks: 0 of 0", text)
+
+    def test_core_peaks_come_from_full_days(self):
+        # Game 2's peak of 1,300 covers 5 hours, so 1,500 is the cutoff.
+        text = self.explored(core_hours=5, explorer_hours=24)
+
+        self.assertIn("core games' peaks: 0 of 1", text)
 
 
 if __name__ == "__main__":

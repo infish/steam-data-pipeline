@@ -46,7 +46,12 @@ This file records user-visible changes to the Steam data pipeline.
 - Game detail opens by itself only on games with hourly data, when there are
   any.
 - "Biggest moves this week" uses the newest completed UTC day, because today
-  is not a full day yet.
+  is not a full day yet, and only games counted every hour.
+- "Players in the week after an update" compares only days with counts in at
+  least 20 hours. Older updates without such days on both sides have no value
+  any more.
+- A daily average uses one count per hour, the newest, so an hour that was
+  counted twice weighs no more than the others.
 - The usual peak hour uses the last 28 days instead of 90.
 - The log of player-count requests is deleted after `RAW_RETENTION_DAYS` (30),
   because it would grow by about 7 million rows a year. The counts themselves

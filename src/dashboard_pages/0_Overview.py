@@ -280,6 +280,8 @@ with right:
                 WHERE observation_date < UTC_DATE()
             )
               AND trends.peak_change_pct_wow IS NOT NULL
+              -- A single count is not a daily peak: only full days here.
+              AND NOT trends.scheduled_only
         """)
         compared = 0
         if not movers.empty:
@@ -345,8 +347,8 @@ with right:
                 "compared."
             )
             st.caption(
-                "Blue: rose; red: fell. A game counted once a day is "
-                "compared by that count."
+                "Blue: rose; red: fell. Games counted once a day are left "
+                "out."
             )
 
 st.markdown("#### Explore further")

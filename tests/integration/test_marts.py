@@ -280,6 +280,31 @@ class MartIntegrationTests(IntegrationTestCase):
             self.assertIsNone(row["avg_players_7d"])
             self.assertIsNone(row["volatility_7d_pct"])
 
+    def test_event_impact_uses_full_days_only(self):
+        # Before the update two single counts at a busy hour, after it full
+        # days: only the like days may be compared.
+        run_id = self.execute(
+            "INSERT INTO pipeline_runs (job_name, started_at, status)"
+            " VALUES ('reviews_daily', %s, 'SUCCESS')", (FIRST_DAY,)
+        )
+        self.execute(
+            "INSERT INTO game_events (gid, appid, event_time, title,"
+            " is_patch_notes, is_developer_post, first_seen_at, run_id)"
+            " VALUES ('1', 730, %s, 'Update', TRUE, TRUE, %s, %s)",
+            (FIRST_DAY + timedelta(days=4), FIRST_DAY, run_id)
+        )
+        self.add_day(730, 0, avg=100)
+        self.add_day(730, 1, hours=19, avg=900)
+        self.add_scheduled_only_day(730, 2, 900)
+        self.add_day(730, 5, hours=20, avg=150)
+        self.add_scheduled_only_day(730, 6, 900)
+        self.build()
+
+        (impact,) = self.mart("mart_event_impact")
+        self.assertEqual((impact["days_before"], impact["days_after"]),
+                         (1, 1))
+        self.assertEqual(float(impact["change_pct"]), 50.0)
+
     def test_only_like_days_are_compared(self):
         def full(appid, index, peak):
             # The scheduled reading differs, to show which one is compared.

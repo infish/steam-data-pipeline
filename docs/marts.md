@@ -140,6 +140,7 @@ snapshot only, never as a time series.
 **`mart_event_impact`**: per developer patch-notes post (Steam's
 `patchnotes` tag on the developer's own announcements), the average daily
 players in the 7 UTC days before the event day and the 7 days after it (the
-event day itself excluded), how many days had data in each window, and the
-percentage change. This is a **correlation, not proof of cause**: sales,
-seasons and other news overlap with updates.
+event day itself excluded), how many full days each window has, and the
+percentage change. Only days with counts in at least 20 hours count; days
+whose hourly counts were deleted before that was recorded do not. This is a
+**correlation, not proof of cause**: sales, seasons and other news overlap with updates.

@@ -12,7 +12,7 @@ the number of app IDs in `STEAM_TRACKED_APPIDS` (default 3).
 | | | Valve current players | tracked apps outside the top 100 (≤ 3) | ≤ 72 |
 | | | Valve most played (daily peak) | 1 | 24 |
 | | | Steam front page (HTML, about 1.3 MB before compression) | 1 | 24 |
-| `player_counts_hourly` | 24 | Valve current players | the 500 hourly games plus the games whose fixed hour it is (≈ 390 at 9,800 games), without those the top-100 list just counted; at most 900 | ≤ 21,300 |
+| `player_counts_hourly` | 24 | Valve current players | the 500 hourly games plus the games whose fixed hour it is (≈ 390 at 9,800 games), without those the top-100 list just counted; at most 900 games, before retries (see [when an API fails](#when-an-api-fails)) | ≤ 21,300 |
 | `catalog_daily` | 1 | SteamSpy `request=all` | `STEAMSPY_PAGES` (5) every `STEAMSPY_PAGE_INTERVAL_DAYS` (7) | ≈ 0.7 |
 | | | SteamSpy `request=appdetails` | tracked apps off the catalog pages (≤ 3), on page days | ≤ 3 |
 | | | Steam Store price batch | catalog games ÷ 200 (≈ 26 at 5,000 games) | ≈ 26 |

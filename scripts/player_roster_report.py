@@ -34,6 +34,8 @@ POPULARITY_GROUPS = (
     ("the rest", None),
 )
 PEAK_PERCENTILE = 5
+# Distinct UTC hours with a count that make a day full.
+FULL_DAY_HOURS = 20
 # The first line of a run's warning, written by describe_incomplete in
 # src/jobs/player_counts.py.
 INCOMPLETE = re.compile(
@@ -182,7 +184,7 @@ def explore_section(lists, cores, peaks, scheduled):
         for appid in explorers:
             reading = scheduled.get(day, {}).get(appid)
 
-            if reading is None:
+            if reading is None or appid not in peaks[day]:
                 continue
 
             checked += 1
@@ -197,7 +199,8 @@ def explore_section(lists, cores, peaks, scheduled):
         "Explorers whose scheduled reading that day was below the lowest"
         " core score, but whose peak was not. A peak is nearly always above"
         " a reading at a fixed hour, so judge the schedule by the second"
-        " comparison.",
+        f" comparison. Only days with counts in {FULL_DAY_HOURS} or more"
+        " hours, for both kinds of games.",
         "",
         f"- Different games explored: {len(explored)}",
         f"- Peak above the lowest core score: {above_score} of {checked}",
@@ -358,17 +361,23 @@ def report(cursor, today, days):
     candidates = {day: rank_candidates(readings, day) for day in lists}
     scheduled = defaultdict(dict)
     peaks = defaultdict(dict)
+    # The peak of a partly measured day covers only the measured hours.
+    full_day_peaks = defaultdict(dict)
 
     for appid, day, players in readings:
         scheduled[day][appid] = players
 
-    for appid, day, players in fetch(
+    for appid, day, players, hours in fetch(
         cursor,
-        "SELECT appid, observation_date, peak_players FROM player_daily"
+        "SELECT appid, observation_date, peak_players, measured_hours"
+        " FROM player_daily"
         " WHERE observation_date >= %s AND observation_date < %s",
         (first_reading_day, today)
     ):
         peaks[day][appid] = players
+
+        if hours >= FULL_DAY_HOURS:
+            full_day_peaks[day][appid] = players
 
     dates = f" ({min(lists)} to {max(lists)})" if lists else ""
     ranked_days = sum(
@@ -385,7 +394,7 @@ def report(cursor, today, days):
         "",
         *margin_section(cores, candidates),
         "",
-        *explore_section(lists, cores, peaks, scheduled),
+        *explore_section(lists, cores, full_day_peaks, scheduled),
         "",
         *coverage_section(cursor, period, scheduled),
         "",

@@ -53,7 +53,7 @@ def rebuild_player_daily(cursor, run_id, updated_at):
     """Recompute player_daily for the (game, UTC day) pairs of this run.
 
     measured_hours counts the distinct UTC hours with a count, so two counts
-    in one hour are one. scheduled_players is the latest count in the game's
+    in one hour are one, and the average uses the newest count of each hour. scheduled_players is the latest count in the game's
     fixed hour, CRC32(appid) % 24, and NULL without one: no other hour
     replaces it. Migration V17 filled older days by the same rules.
     """
@@ -69,7 +69,8 @@ def rebuild_player_daily(cursor, run_id, updated_at):
                 appid,
                 observation_date,
                 MAX(current_players) AS peak_players,
-                AVG(current_players) AS avg_players,
+                AVG(IF(newest_in_hour = 1, current_players, NULL))
+                    AS avg_players,
                 MIN(current_players) AS min_players,
                 COUNT(*) AS observation_count,
                 COUNT(DISTINCT utc_hour) AS measured_hours,
