@@ -93,6 +93,7 @@ flowchart LR
 | `tags`, `game_tags` | SteamSpy app details | `refresh_hourly` | SteamSpy app details |
 | `game_price_history` | Store price batches | `catalog_daily` | Store price batch |
 | `player_observations`, `player_daily` | top-100 chart and direct lookups | `players_hourly` | Valve top-100 chart, Valve current players |
+| `player_hourly_roster` | `player_daily` (scheduled readings, top-100 ranks) and earlier lists, once per UTC day | `player_counts_hourly` | — |
 | `most_played_daily` | daily-peak leaderboard | `players_hourly` | Valve most played |
 | `store_events` | the Store's front page | `players_hourly` | Steam front page |
 | `review_observations` | review summaries: tracked games daily (`reviews_daily`), every other catalog game every `REVIEWS_REFRESH_DAYS` (`refresh_hourly`) | `reviews_daily`, `refresh_hourly` | Steam review summary |

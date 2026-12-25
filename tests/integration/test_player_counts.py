@@ -9,7 +9,6 @@ from unittest.mock import patch
 
 from database.mysql_database import get_connection
 from jobs.player_counts import (
-    chart_games,
     counted_since,
     daily_games,
     plan_counts,
@@ -124,22 +123,6 @@ class PlayerCountsIntegrationTests(IntegrationTestCase):
             fixed_hour(appid) == hour
             for hour, appids in enumerate(hours) for appid in appids
         ))
-
-    def test_chart_games_of_the_last_seven_full_days_best_rank_first(self):
-        self.add_games(1, 2, 3, 4, 5, 6)
-        self.add_ranked_day(1, 1, 50)
-        self.add_ranked_day(1, 3, 40)
-        self.add_ranked_day(3, 7, 2)
-        self.add_ranked_day(2, 7, 2)
-        self.add_ranked_day(4, 8, 1)     # too long ago
-        self.add_ranked_day(5, 0, 1)     # today is not a full day
-        self.add_ranked_day(6, 1, None)  # counted outside the chart
-
-        self.assertEqual(
-            self.ask(chart_games, DAY.date(), 500), [2, 3, 1]
-        )
-        self.assertEqual(self.ask(chart_games, DAY.date(), 2), [2, 3])
-        self.assertEqual(self.ask(chart_games, DAY.date(), 0), [])
 
     def test_a_count_belongs_to_the_hour_it_was_measured_in(self):
         self.add_games(730)

@@ -80,7 +80,8 @@ Collection settings use these defaults:
 | `REVIEW_SUMMARIES_PER_RUN` | empty | Optional fixed number of review summaries per refresh run instead of the derived one (0–300) |
 | `STEAM_STORE_COUNTRY` | `us` | Store country code; sets the price currency |
 | `PLAYER_HOURLY_RETENTION_DAYS` | `90` | Days to keep hourly player observations; daily rollups are kept forever |
-| `PLAYER_COUNTS_HOURLY_GAMES` | `500` | Games `player_counts_hourly` asks for every hour, 0–600; 0 switches the hourly part off |
+| `PLAYER_COUNTS_HOURLY_GAMES` | `500` | Games `player_counts_hourly` asks for every hour, 0–600; 0 switches the hourly part off. A lower number applies at once, a higher one from the next UTC day |
+| `PLAYER_COUNTS_EXPLORE_GAMES` | `50` | How many of those hourly games change every UTC day, 0–600; more than the hourly number counts as all of them |
 | `PLAYER_COUNTS_DAILY` | `true` | Whether `player_counts_hourly` asks for every other catalog game once a day, each at its own fixed UTC hour |
 | `PIPELINE_TIMEZONE` | `Europe/Prague` | Timezone of the job schedule |
 | `JOB_PLAYERS_MINUTE` | `7` | Minute past every hour for `players_hourly` |
@@ -146,6 +147,17 @@ whose scheduled time passed in the last 15 minutes with no successful run
 since (the container was restarting during an update) runs right away.
 Older slots are skipped, so a long outage never ends in a burst of runs. Manual runs remain available for focused
 validation.
+
+### Review the hourly player-count games
+
+```bash
+docker compose run --rm -e PYTHONPATH=src pipeline python scripts/player_roster_report.py --days 7
+```
+
+It only reads, and prints for the last completed UTC days whether extra
+readings changed a rank, what the 10% margin did, what exploring found, how
+evenly the catalog is covered and what the requests cost. How the games are
+chosen is in [`jobs.md`](jobs.md).
 
 ### Local test stack
 

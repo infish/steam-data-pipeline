@@ -1,9 +1,9 @@
 """player_counts_hourly: Valve's player count, one request per game.
 
 players_hourly only covers Valve's top 100 and the tracked games. This job
-asks for the others: recently charted games every hour, and every catalog
-game once a day at its own fixed UTC hour, CRC32(appid) % 24. The counts go
-to the same tables.
+asks for the others: the day's hourly list (jobs/player_roster.py) every
+hour, and every catalog game once a day at its own fixed UTC hour,
+CRC32(appid) % 24. The counts go to the same tables.
 """
 
 import logging
@@ -14,10 +14,15 @@ from api.steam_api import (
     STEAM_CURRENT_PLAYERS_URL,
     get_player_counts,
 )
-from config import get_player_counts_daily, get_player_counts_hourly_games
+from config import (
+    get_player_counts_daily,
+    get_player_counts_explore_games,
+    get_player_counts_hourly_games,
+)
 from ingest.raw_store import request_hash
 from jobs.base import Job
 from jobs.loading import apps_asked_in_run
+from jobs.player_roster import todays_roster
 from jobs.players import (
     PLAYERS_JOB,
     load_player_observations,
@@ -27,25 +32,6 @@ from jobs.players import (
 
 # At 1.2 s a request, 18 of the run's 20 minutes.
 MAX_REQUESTS = 900
-CHART_DAYS = 7
-
-
-def chart_games(cursor, today, limit):
-    """Games in Valve's top 100 on the 7 completed UTC days before today,
-    best rank first."""
-    cursor.execute(
-        """
-        SELECT appid
-        FROM player_daily
-        WHERE observation_date >= %s AND observation_date < %s
-          AND best_rank IS NOT NULL
-        GROUP BY appid
-        ORDER BY MIN(best_rank), appid
-        LIMIT %s
-        """,
-        (today - timedelta(days=CHART_DAYS), today, limit)
-    )
-    return [row[0] for row in cursor.fetchall()]
 
 
 def daily_games(cursor, utc_hour):
@@ -121,7 +107,13 @@ def plan_counts(hourly, daily, counted, max_requests=MAX_REQUESTS):
 def plan_run(cursor, now):
     hour_start = now.replace(minute=0, second=0, microsecond=0)
     return plan_counts(
-        chart_games(cursor, now.date(), get_player_counts_hourly_games()),
+        todays_roster(
+            cursor,
+            now.date(),
+            get_player_counts_hourly_games(),
+            get_player_counts_explore_games(),
+            now
+        ),
         daily_games(cursor, now.hour) if get_player_counts_daily() else [],
         counted_since(cursor, hour_start),
         MAX_REQUESTS
@@ -160,6 +152,9 @@ def run_player_counts(ctx):
             ), 0
         else:
             appids, left_out = plan_run(ctx.cursor, collected_at)
+            # Keep the day's hourly list whatever happens to this run, and
+            # hold no locks on its games rows during the requests.
+            ctx.connection.commit()
 
         step["rows"] = len(appids)
 

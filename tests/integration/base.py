@@ -26,6 +26,7 @@ PIPELINE_TABLES = [
     "steam_game_measurements",
     "player_observations",
     "review_observations",
+    "player_hourly_roster",
     "player_daily",
     "most_played_daily",
     "game_tags",

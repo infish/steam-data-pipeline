@@ -262,6 +262,13 @@ def get_player_counts_hourly_games():
     return 500 if value is None else value
 
 
+def get_player_counts_explore_games():
+    """How many of the hourly games change every day. More than the hourly
+    games counts as all of them (jobs/player_roster.py)."""
+    value = optional_count("PLAYER_COUNTS_EXPLORE_GAMES", 600)
+    return 50 if value is None else value
+
+
 def get_player_counts_daily():
     """Whether player_counts_hourly asks for every other catalog game once a
     day."""

@@ -302,6 +302,30 @@ class QualityIntegrationTests(IntegrationTestCase):
         self.assertEqual(invariant["status"], "fail")
         self.assertEqual(invariant["observed_value"], "1")
 
+    def test_a_ranked_hourly_game_without_a_score_fails(self):
+        self.run_job("catalog_daily", now_fn=at(NOW))
+        # Only the second row is wrong: a chart game has no score, a core
+        # game must have one.
+        for appid, group, score, days in (
+            (730, "core", 10, 7),
+            (620, "core", None, 0),
+            (570, "chart", None, 0),
+        ):
+            self.execute(
+                "INSERT INTO player_hourly_roster (roster_date, appid,"
+                " roster_group, score, coverage_days, created_at)"
+                " VALUES (%s, %s, %s, %s, %s, %s)",
+                (NOW.date(), appid, group, score, days, NOW)
+            )
+
+        run_id = self.run_job("player_counts_hourly", now_fn=at(NOW))
+
+        (invariant,) = self.results(
+            run_id, "ranked_hourly_games_have_a_score"
+        ).values()
+        self.assertEqual(invariant["status"], "fail")
+        self.assertEqual(invariant["observed_value"], "1")
+
 
 if __name__ == "__main__":
     unittest.main()

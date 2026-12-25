@@ -262,6 +262,19 @@ Daily rollup of player_observations per game and UTC day, recomputed for the day
 | `best_rank` | smallint unsigned | yes |  | Best top-100 rank that day; NULL when only direct lookups. |
 | `updated_at` | datetime(6) | no |  | Load time of the run that last recomputed the row. |
 
+### `player_hourly_roster` (table)
+
+The games player_counts_hourly asks for every hour: one fixed list per UTC day, chosen by its first run (see jobs.md). Kept forever.
+
+| Column | Type | Null | Key | Description |
+| --- | --- | --- | --- | --- |
+| `roster_date` | date | no | PK | The UTC day the list is for. |
+| `appid` | int unsigned | no | PK |  |
+| `roster_group` | varchar(10) | no |  | `core` (ranked regulars), `explore` (ranked games on the list for one day) or `chart` (recent top-100 games, used until the catalog has been sampled). |
+| `score` | int unsigned | yes |  | Highest `player_daily.scheduled_players` of the 7 days before; NULL for `chart` games. |
+| `coverage_days` | tinyint unsigned | no |  | How many of those 7 days have a scheduled reading. |
+| `created_at` | datetime(6) | no |  | Load time of the run that chose the list. |
+
 ### `most_played_daily` (table)
 
 Valve's daily-peak leaderboard (top 100 by peak players). Not limited to catalog games, so appid has no foreign key.

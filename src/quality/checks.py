@@ -207,6 +207,15 @@ INVARIANTS = [
               OR scheduled_players > peak_players""",
     ),
     (
+        # Core and explore games are chosen by a score from 1 to 7 scheduled
+        # readings; chart games are not scored.
+        "ranked_hourly_games_have_a_score", "player_hourly_roster", "fail",
+        "player_counts_hourly",
+        """SELECT COUNT(*) FROM player_hourly_roster
+           WHERE (roster_group = 'chart') <> (score IS NULL)
+              OR (score IS NOT NULL AND coverage_days NOT BETWEEN 1 AND 7)""",
+    ),
+    (
         "recent_leaderboard_day", "most_played_daily", "warn",
         "players_hourly",
         """SELECT IF(MAX(rollup_date) IS NULL, 0,

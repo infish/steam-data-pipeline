@@ -8,13 +8,22 @@ This file records user-visible changes to the Steam data pipeline.
 
 - A new job, `player_counts_hourly`, asks Valve for player counts one game at
   a time, so games outside the top 100 are counted too. It runs every hour at
-  :10. Games that were in the top 100 in the last week are asked every hour,
-  every other game in the catalog once a day at its own fixed hour.
+  :10. 500 games are asked every hour, every other game in the catalog once a
+  day at its own fixed hour.
+- The 500 hourly games are chosen fairly, once per UTC day. Games are ranked
+  only by the count at their own fixed hour, so being asked more often cannot
+  improve a rank. 450 are regulars, which stay until another game scores at
+  least 10% more, and 50 change every day to explore the rest of the catalog.
+  Until enough of the catalog has been counted, the hourly games are those
+  that were in the top 100 in the last week.
+- `scripts/player_roster_report.py` reviews that choice: the effect of the 10%
+  margin, what exploring found, how evenly the catalog is covered and what the
+  requests cost.
 - A run that could not count every game that was due says so in a warning, and
   the games it missed go first the next day.
 - New settings: `PLAYER_COUNTS_HOURLY_GAMES` (default 500, 0 switches it off),
-  `PLAYER_COUNTS_DAILY` (default true) and `JOB_PLAYER_COUNTS_MINUTE` (default
-  10).
+  `PLAYER_COUNTS_EXPLORE_GAMES` (default 50), `PLAYER_COUNTS_DAILY` (default
+  true) and `JOB_PLAYER_COUNTS_MINUTE` (default 10).
 
 ### Changed
 

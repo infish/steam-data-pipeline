@@ -28,10 +28,31 @@ a warning and skips the game. Games in Valve's top-100 or most-played charts
 join the catalog through `players_hourly` (`CATALOG_FROM_VALVE_CHARTS`).
 
 `player_counts_hourly` fills in what `players_hourly` misses: games outside
-Valve's top 100. The games it asks every hour are those that were in the top
-100 in the last 7 completed UTC days, best rank first. Every catalog game also
-has a fixed UTC hour, `CRC32(appid) % 24`, in which it is asked once a day.
-Games already counted in the current hour are skipped.
+Valve's top 100. It asks the day's list of up to
+`PLAYER_COUNTS_HOURLY_GAMES` games every hour. Every catalog game also has a
+fixed UTC hour, `CRC32(appid) % 24`, in which it is asked once a day. Games
+already counted in the current hour are skipped.
+
+The first run of each UTC day chooses the hourly list and saves it in
+`player_hourly_roster`; later runs that day reuse it:
+
+- A game's score is its highest *scheduled reading* (the count in its fixed
+  hour) of the 7 completed UTC days before. An hourly game has more chances to
+  show a high count, so counts from other hours never change a score. Games
+  without a scheduled reading are not ranked.
+- **Core games** (450) stay until another game scores at least 10% more; places
+  that became free are filled first.
+- **Explorers** (`PLAYER_COUNTS_EXPLORE_GAMES`, 50) are on the list for one
+  day: games never asked hourly first, then those waiting longest, and among
+  equals the highest score, raised up to twofold for growing games.
+- Until one of those 7 days has scheduled readings for at least 80% of the
+  catalog, the list holds the games that were in the top 100 in those days
+  instead, best rank first (group `chart`).
+
+`scripts/player_roster_report.py` reviews these choices
+([`operations.md`](operations.md#review-the-hourly-player-count-games)).
+
+The job's limits:
 
 - Requests are 1.2 seconds apart, at most 900 a run, and a run stops after 20
   minutes or after five failed requests in a row.

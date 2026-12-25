@@ -72,9 +72,9 @@ time:
 - Current and original price
 - Discount percentage
 
-## `player_observations`, `player_daily`, `most_played_daily`
+## `player_observations`, `player_daily`, `player_hourly_roster`, `most_played_daily`
 
-Collected by the hourly `players_hourly` job:
+Collected by the hourly jobs `players_hourly` and `player_counts_hourly`:
 
 - `player_observations`: one row per game per run, with current players,
   rank, `collected_at`, Valve's `source_measured_at` (top-100 feed only), and
@@ -85,6 +85,10 @@ Collected by the hourly `players_hourly` job:
   (`measured_hours`), the count in the game's fixed hour
   (`scheduled_players`) and the best rank. The days touched by each run
   are recomputed after it; rollups are kept forever.
+- `player_hourly_roster`: the games `player_counts_hourly` asks for every
+  hour, one fixed list per UTC day, with each game's group (`core`, `explore`
+  or `chart`), score and days with a scheduled reading. Kept forever, because
+  the newest core list and each game's last day on a list decide the next one.
 - `most_played_daily`: Valve's daily-peak leaderboard (top 100 by peak
   players, with last week's rank) for the previous complete UTC day. It is not
   limited to catalog games.
