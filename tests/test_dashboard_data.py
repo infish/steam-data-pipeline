@@ -27,6 +27,7 @@ from dashboard_data import (
     review_mood,
     source_label,
     top_movers,
+    updates_by_game,
     weekly_pattern,
     with_missing_days,
 )
@@ -853,6 +854,48 @@ class FailedStepNameTests(unittest.TestCase):
         self.assertIsNone(failed_step_name(self.steps([
             (0, "setup", "ok"), (1, "job", "ok"),
         ])))
+
+
+class UpdatesByGameTests(unittest.TestCase):
+    def events(self, *rows):
+        return pd.DataFrame(
+            rows, columns=["appid", "event_time", "change_pct", "has_data"]
+        ).assign(event_time=lambda f: pd.to_datetime(f["event_time"]))
+
+    def test_games_by_biggest_change_and_updates_newest_first(self):
+        updates = updates_by_game(self.events(
+            (1, "2026-10-01", 1.0, 1),
+            (2, "2026-10-05", 4.0, 1),
+            (1, "2026-11-01", -9.0, 1),
+            (1, "2026-12-01", 2.0, 1),
+        ))
+
+        self.assertEqual(updates["appid"].tolist(), [1, 1, 1, 2])
+        self.assertEqual(updates["change_pct"].tolist(),
+                         [2.0, -9.0, 1.0, 4.0])
+
+    def test_close_updates_of_one_game_are_crowded(self):
+        # 1 Dec 23:00 and 8 Dec 01:00 are 7 UTC days apart: the later one
+        # falls on the last day compared. 16 Dec is 8 days from 8 Dec.
+        updates = updates_by_game(self.events(
+            (1, "2026-12-01 23:00", 1.0, 1),
+            (1, "2026-12-08 01:00", 1.0, 1),
+            (1, "2026-12-16 00:00", 1.0, 1),
+            (2, "2026-12-16 00:00", 1.0, 1),
+        ))
+
+        self.assertEqual(
+            updates.sort_values(["appid", "event_time"])["crowded"].tolist(),
+            [True, True, False, False],
+        )
+
+    def test_an_update_without_data_still_crowds_its_neighbour(self):
+        updates = updates_by_game(self.events(
+            (1, "2026-12-01", 1.0, 1),
+            (1, "2026-12-03", None, 0),
+        ))
+
+        self.assertEqual(updates["crowded"].tolist(), [True])
 
 
 if __name__ == "__main__":

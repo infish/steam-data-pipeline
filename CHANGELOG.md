@@ -2,6 +2,18 @@
 
 This file records user-visible changes to the Steam data pipeline.
 
+## Unreleased
+
+### Changed
+
+- Trends "Players in the week after an update" is now "Players after each
+  update". Updates are grouped under their game, newest first, so several
+  updates of one game no longer look like one game listed many times. Every
+  update of the last 90 days with enough data is shown, not only the ten
+  biggest changes, and each bar has its percentage next to it.
+- In that chart a hollow bar marks an update that had another update of the
+  same game within 7 days, because the change can't be tied to one of them.
+
 ## v1.8.0 — 2026-12-25
 
 ### Added

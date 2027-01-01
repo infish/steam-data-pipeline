@@ -1,3 +1,4 @@
+import json
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from unittest.mock import patch
@@ -56,10 +57,13 @@ FAKE = {
         "days": [28, 28, 28],
     }),
     "FROM mart_event_impact": lambda: pd.DataFrame({
-        "name": ["Counter-Strike 2"], "title": ["Release notes"],
-        "event_time": [NOW - timedelta(days=20)],
-        "avg_players_7d_before": [1_000_000.0],
-        "avg_players_7d_after": [900_000.0], "change_pct": [-10.0],
+        "appid": [730] * 13, "name": ["Counter-Strike 2"] * 13,
+        "title": ["Release notes"] * 13,
+        "event_time": [NOW - timedelta(days=d) for d in range(3, 16)],
+        "avg_players_7d_before": [1_000_000.0] * 13,
+        "avg_players_7d_after": [None] + [900_000.0] * 12,
+        "change_pct": [None] + [-10.0] * 12,
+        "has_data": [0] + [1] * 12,
     }),
 }
 
@@ -150,6 +154,18 @@ class TrendsPageTests(unittest.TestCase):
             if "discount_percent" in frame.value.columns
         ]
         self.assertEqual(deals["since"].tolist(), [date(2026, 11, 26)])
+
+    def test_every_update_with_enough_data_has_its_own_bar(self):
+        app = self.run_page(fake_read_sql)
+
+        (chart,) = [
+            spec for spec in (json.loads(c.proto.spec)
+                              for c in app.get("plotly_chart"))
+            if "-10.0%" in json.dumps(spec)
+        ]
+        self.assertEqual(len(chart["data"][0]["text"]), 12)
+        self.assertIn("Players after each update",
+                      " ".join(m.value for m in app.markdown))
 
 
 if __name__ == "__main__":
