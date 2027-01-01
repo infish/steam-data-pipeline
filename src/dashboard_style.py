@@ -10,6 +10,7 @@ direction. They never encode rank, and status colors are reserved for state.
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from html import escape
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -331,8 +332,8 @@ def short_name(name, limit=NAME_LENGTH):
     return name if len(name) <= limit else name[:limit - 1].rstrip() + "…"
 
 
-def short_axis_names(figure, names, texts=None):
-    """Show long names shortened on the y axis, or the given texts.
+def short_axis_names(figure, names):
+    """Show long names shortened on the y axis.
 
     Only the axis text changes: the bars keep their full names, as two
     names can shorten to the same text and would then share one bar.
@@ -341,10 +342,7 @@ def short_axis_names(figure, names, texts=None):
     return figure.update_yaxes(
         tickmode="array",
         tickvals=names,
-        ticktext=(
-            list(texts) if texts is not None
-            else [short_name(name) for name in names]
-        ),
+        ticktext=[short_name(name) for name in names],
     )
 
 
@@ -446,12 +444,11 @@ def game_bars(df, value, label, appid, hovertemplate, colors=None,
 
 
 def diverging_hbar(df, value, label, hovertemplate, customdata_columns=(),
-                   suffix="%", decimals=1, tick_text=None):
+                   suffix="%", decimals=1):
     """Horizontal bars around zero: blue for a rise, red for a fall.
 
     The biggest moves either way, largest rise at the top. hovertemplate
-    uses %{y}, %{x} and %{customdata[i]} for customdata_columns. tick_text
-    is a column with two-line axis labels to show instead of the names.
+    uses %{y}, %{x} and %{customdata[i]} for customdata_columns.
     """
     t = tokens()
     df = df.sort_values(value)
@@ -463,15 +460,103 @@ def diverging_hbar(df, value, label, hovertemplate, customdata_columns=(),
         customdata=df[list(customdata_columns)] if customdata_columns else None,
         hovertemplate=hovertemplate + "<extra></extra>",
     ))
-    row_height = 30 if tick_text is None else 44
-    style(figure, height=max(220, row_height * len(df) + 40), legend=False)
+    style(figure, height=max(220, 30 * len(df) + 40), legend=False)
     figure.update_xaxes(showgrid=True, zeroline=True, zerolinecolor=t.axis,
                         ticksuffix=suffix, tickformat=f".{decimals}~f",
                         tickangle=0, nticks=5)
     figure.update_yaxes(showgrid=False)
-    return short_axis_names(
-        figure, df[label], None if tick_text is None else df[tick_text]
+    return short_axis_names(figure, df[label])
+
+
+def update_bars(df, hovertemplate, customdata_columns=()):
+    """One bar per update, under the name of its game.
+
+    df has `appid`, `name`, `day` (the date as text), `change_pct` and
+    `crowded`, in the order to show from the top, a game's rows together.
+    Crowded updates are hollow, and a key above the chart then says why.
+    """
+    t = tokens()
+    rows, ticks, game = [], {}, None
+    position = 0
+
+    # Rows have numbers, not labels: two updates on one day would otherwise
+    # share a bar.
+    for update in df.itertuples():
+        if update.appid != game:
+            position += 0.4 if ticks else 0
+            ticks[position] = (
+                f'<span style="color:{t.ink}"><b>'
+                f"{escape(short_name(update.name))}</b></span>"
+            )
+            game = update.appid
+            position += 1
+
+        ticks[position] = update.day
+        rows.append(position)
+        position += 1
+
+    changes = df["change_pct"].astype(float)
+    colors = [t.rise if change >= 0 else t.fall for change in changes]
+    figure = go.Figure(go.Bar(
+        x=changes,
+        y=rows,
+        orientation="h",
+        width=0.6,
+        text=as_text(changes, "{:+.1f}%"),
+        textposition="outside",
+        textangle=0,
+        textfont={"color": t.ink_secondary},
+        cliponaxis=False,
+        customdata=df[list(customdata_columns)],
+        hovertemplate=hovertemplate + "<extra></extra>",
+        showlegend=False,
+    ))
+    crowded = bool(df["crowded"].any())
+    key = (("Only update within 7 days", t.muted),
+           ("Another update within 7 days", faded(t.muted)))
+
+    for name, fill in key if crowded else ():
+        figure.add_trace(go.Bar(
+            x=[None], y=[None], name=name, showlegend=True,
+            marker={"color": fill},
+        ))
+
+    style(figure, height=int(26 * position + 50 + 30 * crowded),
+          legend=crowded)
+    figure.update_traces(
+        marker={
+            "color": [faded(color) if hollow else color
+                      for color, hollow in zip(colors, df["crowded"])],
+            "line": {"color": colors, "width": 1.5},
+        },
+        selector=0,
     )
+
+    if crowded:
+        figure.update_traces(
+            marker_line={"color": t.muted, "width": 1.5}, selector=2
+        )
+
+    # Room beside the longest bars for their percentage, also on a phone.
+    low, high = min(changes.min(), 0), max(changes.max(), 0)
+    room = (high - low or 1) * 0.35
+    figure.update_xaxes(showgrid=True, zeroline=True, zerolinecolor=t.axis,
+                        ticksuffix="%", tickangle=0, nticks=5,
+                        range=[low - room * (low < 0),
+                               high + room * (high > 0)])
+    figure.update_yaxes(showgrid=False, tickmode="array",
+                        tickvals=list(ticks), ticktext=list(ticks.values()),
+                        range=[position - 0.4, -0.6])
+    return figure.update_layout(
+        barmode="overlay",
+        legend={"itemclick": False, "itemdoubleclick": False},
+    )
+
+
+def faded(color):
+    """A "#rrggbb" color as a faint fill for a hollow bar."""
+    red, green, blue = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+    return f"rgba({red},{green},{blue},0.2)"
 
 
 def count_ticks(max_value):

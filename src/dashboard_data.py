@@ -281,6 +281,32 @@ def review_mood(changes, min_new_reviews=100):
     return frame
 
 
+def updates_by_game(events, days=7):
+    """The updates that can be charted, grouped by game, newest first.
+
+    events: the patch-notes posts with `appid`, `event_time`, `change_pct`
+    and `has_data` (whether enough days were measured around it). Games are
+    ordered by their biggest change either way. `crowded` is True where the
+    game has another post within `days` UTC days: its effect then falls in
+    the days this update is compared on. Posts without data count for that
+    too, although they are not returned.
+    """
+    frame = events.sort_values(["appid", "event_time"])
+    day_number = frame["event_time"].map(pd.Timestamp.toordinal)
+    by_game = day_number.groupby(frame["appid"])
+    frame["crowded"] = (
+        (by_game.diff() <= days) | (by_game.diff(-1) >= -days)
+    )
+    frame = frame[frame["has_data"].astype(bool)].copy()
+    frame["biggest"] = (
+        frame["change_pct"].astype(float).abs()
+        .groupby(frame["appid"]).transform("max")
+    )
+    return frame.sort_values(
+        ["biggest", "appid", "event_time"], ascending=[False, True, False]
+    ).drop(columns="biggest")
+
+
 def percent_or_dash(value):
     """Format a share as "85.7%", or "—" when it is missing."""
     if value is None or pd.isna(value):

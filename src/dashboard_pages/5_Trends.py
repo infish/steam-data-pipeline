@@ -17,6 +17,7 @@ from dashboard_data import (
     exact_values,
     rank_moves,
     review_mood,
+    updates_by_game,
     weekly_pattern,
 )
 from dashboard_style import (
@@ -31,10 +32,10 @@ from dashboard_style import (
     line,
     page_header,
     show,
-    short_name,
     show_exact_values,
     style,
     tokens,
+    update_bars,
 )
 
 
@@ -50,7 +51,7 @@ page_header(
 SEQUENTIAL = [
     [0.0, "#2b1a0c"], [0.35, "#7a3f0e"], [0.7, "#dd7516"], [1.0, "#ffb066"],
 ]
-# Leaderboard and update lists: the biggest moves either way.
+# Leaderboard and review lists: the biggest moves either way.
 MOVES_SHOWN = 10
 
 activity_tab, charts_tab, sales_tab, reviews_tab, updates_tab = st.tabs([
@@ -518,51 +519,52 @@ with reviews_tab:
 # ---- Updates ----------------------------------------------------------------
 
 with updates_tab:
-    impact = cached_read_sql("""
-        SELECT name, title, event_time, avg_players_7d_before,
-               avg_players_7d_after, change_pct
+    # Every post of the 90 days and the week before, also those without
+    # enough data: they still tell which updates came close together.
+    updates = cached_read_sql("""
+        SELECT appid, name, title, event_time, avg_players_7d_before,
+               avg_players_7d_after, change_pct,
+               change_pct IS NOT NULL
+               AND days_before >= 5 AND days_after >= 5
+               AND avg_players_7d_before >= 200
+               AND event_time >= UTC_TIMESTAMP() - INTERVAL 90 DAY
+                   AS has_data
         FROM mart_event_impact
-        WHERE change_pct IS NOT NULL
-          AND days_before >= 5 AND days_after >= 5
-          AND avg_players_7d_before >= 200
-          AND event_time >= UTC_TIMESTAMP() - INTERVAL 90 DAY
+        WHERE event_time >= UTC_TIMESTAMP() - INTERVAL 98 DAY
     """)
 
-    if impact.empty:
+    if not updates.empty:
+        updates = updates_by_game(updates)
+
+    if updates.empty:
         st.info(
             "Update effects appear a week after a developer's patch notes, "
             "for games with daily player data on both sides."
         )
     else:
-        days = impact["event_time"].map(day_text)
-        impact["label"] = impact["name"] + " · " + days
-        impact["tick_text"] = (
-            impact["name"].map(short_name) + "<br>" + days
-        )
-        shown = impact.reindex(
-            impact["change_pct"].abs().sort_values(ascending=False).index
-        ).head(MOVES_SHOWN)
-
         with card(
-            "Players in the week after an update",
-            "Average daily players in the 7 days after a developer's patch "
-            "notes, against the 7 days before (mart_event_impact; last 90 "
-            "days, games with at least 200 players before). News is "
-            "collected for the tracked games (STEAM_TRACKED_APPIDS). A "
-            "correlation, not proof: sales, seasons and news overlap. Blue: "
-            "more players; red: fewer."
+            "Players after each update",
+            "One bar is one update, newest first under each game: average "
+            "daily players in the 7 days after the developer's patch notes, "
+            "against the 7 days before. Blue: more players; red: fewer. A "
+            "hollow bar has another update of the same game within 7 days, "
+            "so the change can't be tied to one of them. Sales, seasons and "
+            "news move players too. Last 90 days, tracked games "
+            "(STEAM_TRACKED_APPIDS) with at least 200 players before "
+            "(mart_event_impact)."
         ):
-            show(diverging_hbar(
-                shown.assign(change_text=as_text(shown["change_pct"],
-                                                 "{:+.1f}%")),
-                "change_pct", "label",
-                hovertemplate="<b>%{y}</b><br>%{customdata[0]}<br>"
-                              "%{customdata[3]}: "
-                              "%{customdata[1]:,.0f} → %{customdata[2]:,.0f} "
+            show(update_bars(
+                updates.assign(
+                    day=updates["event_time"].map(day_text),
+                    change_text=as_text(updates["change_pct"], "{:+.1f}%"),
+                ),
+                hovertemplate="<b>%{customdata[0]} · %{customdata[1]}</b><br>"
+                              "%{customdata[2]}<br>%{customdata[5]}: "
+                              "%{customdata[3]:,.0f} → %{customdata[4]:,.0f} "
                               "players a day",
-                customdata_columns=("title", "avg_players_7d_before",
+                customdata_columns=("name", "day", "title",
+                                    "avg_players_7d_before",
                                     "avg_players_7d_after", "change_text"),
-                tick_text="tick_text",
             ))
 
 cache_note()

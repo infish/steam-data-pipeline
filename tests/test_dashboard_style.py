@@ -12,6 +12,7 @@ from dashboard_style import (
     CLICKABLE_CHART_CSS, STEAM_BLUE_CSS, as_text, compact, count_ticks,
     date_axis, diverging_hbar, game_art_css, game_bars, hbar, hour_axis,
     is_late, line, rank_axis, run_badge, time_ago, tokens,
+    update_bars,
 )
 
 
@@ -380,15 +381,52 @@ class ShortBarNameTests(unittest.TestCase):
                 self.assertLessEqual(len(text), 20)
                 self.assertTrue(text.endswith("…"))
 
-    def test_own_label_text(self):
-        frame = pd.DataFrame({"name": ["A", "B"], "value": [2, 1],
-                              "text": ["A<br>4 Dec", "B<br>5 Dec"]})
-        figure = diverging_hbar(frame, "value", "name", hovertemplate="%{y}",
-                                tick_text="text")
 
-        # In the order of the bars: smallest first.
-        self.assertEqual(list(figure.layout.yaxis.ticktext),
-                         ["B<br>5 Dec", "A<br>4 Dec"])
+class UpdateBarsTests(unittest.TestCase):
+    def figure(self, crowded=(False, True, False)):
+        return update_bars(pd.DataFrame({
+            "appid": [1, 1, 2],
+            "name": ["Game <One>", "Game <One>", "Two"],
+            "day": ["16 Dec 2026", "16 Dec 2026", "7 Dec 2026"],
+            "change_pct": [2.47, -2.93, 0.16],
+            "crowded": crowded,
+        }), hovertemplate="%{customdata[0]}", customdata_columns=("name",))
+
+    def bars(self, figure):
+        return figure.data[0]
+
+    def test_each_game_is_named_once_above_its_updates(self):
+        axis = self.figure().layout.yaxis
+        texts = [re.sub("<[^>]+>", "", text) for text in axis.ticktext]
+
+        self.assertEqual(texts, ["Game &lt;One&gt;", "16 Dec 2026",
+                                 "16 Dec 2026", "Two", "7 Dec 2026"])
+        # The first row is at the top.
+        self.assertGreater(axis.range[0], axis.range[1])
+
+    def test_updates_of_one_day_keep_their_own_bars(self):
+        bars = self.bars(self.figure())
+
+        self.assertEqual(len(set(bars.y)), 3)
+        self.assertEqual(list(bars.text), ["+2.5%", "-2.9%", "+0.2%"])
+
+    def test_crowded_updates_are_hollow_and_the_key_says_so(self):
+        figure = self.figure()
+        fills = self.bars(figure).marker.color
+
+        self.assertEqual(fills[0], tokens().rise)
+        self.assertNotIn(fills[1], (tokens().rise, tokens().fall))
+        self.assertEqual(self.bars(figure).marker.line.color[1],
+                         tokens().fall)
+        self.assertTrue(figure.layout.showlegend)
+        self.assertEqual([t.name for t in figure.data if t.showlegend],
+                         ["Only update within 7 days",
+                          "Another update within 7 days"])
+
+    def test_no_key_when_no_bar_is_hollow(self):
+        self.assertFalse(
+            self.figure(crowded=(False,) * 3).layout.showlegend
+        )
 
 
 class HourAxisTests(unittest.TestCase):
